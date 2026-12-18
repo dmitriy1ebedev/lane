@@ -1,61 +1,13 @@
 {
   "repository": "dmitriy1ebedev/lane",
-  "exclude": [
-    "secrets",
-    "certs",
-    "clients.d",
-    "access.yaml",
-    "inventory.yaml",
-    "logs",
-    "snapshots",
-    "roadmap",
-    ".superpowers",
-    "docs/archive",
-    "docs/superpowers",
-    "docs/specs",
-    "docs/CHATGPT-PROJECT-INSTRUCTIONS.md",
-    "docs/LANE-CONTROL-ROADMAP-2026-11-06.md",
-    "BUGLOG.md",
-    "code-review.md",
-    "AGENT.md",
-    "AGENTS.md",
-    "AGENTS.override.md",
-    "ROADMAP.md",
-    "artifacts",
-    "generated",
-    "tools",
-    "CHANGELOG.md",
-    ".github/workflows/funnel-probe.yml",
-    "config",
-    "dns-policy.yaml",
-    "policy.yaml",
-    "policy.schema.json",
-    "rulefeeds.yaml",
-    "transports.yaml",
-    "versions.yaml",
-    "docs",
-    "cmd",
-    "internal",
-    "tests",
-    "webui",
-    "systemd",
-    "tmpfiles.d",
-    "packaging",
-    "skills",
-    "lane",
-    "lane.yaml",
-    "README.md"
-  ],
+  "exclude": [],
   "fixtures": [
-    "cmd/lane-go/*_test.go",
-    "internal/**/*_test.go"
+    "router/*_test.go"
   ],
   "targets": [
     {
       "site": "github",
-      "url": "https://github.com/dmitriy1ebedev/lane.git",
-      "auth": "basic:x-access-token",
-      "token_file": "/var/lib/mcpshka/github/api_token"
+      "url": "https://github.com/dmitriy1ebedev/lane.git"
     }
   ]
 }

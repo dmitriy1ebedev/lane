@@ -1,21 +1,22 @@
-# Lane (public core)
+# Lane core (public)
 
-Public-safe core workspace for Lane.
+Lane is a self-hosted network/home combiner: one place to manage router
+connections, device inventory, guest access, service health checks and release
+pipelines. This repository contains only the neutral core. It has no bundled
+router model, no vendor-specific defaults and no traffic-circumvention
+modules.
 
-Status: bootstrap skeleton. The full source is being split from a private working repository into:
-- **lane** (public): core control plane / adapters / non-bypass modules, no secrets.
-- **lane-ci** (private): CI/deploy overlay, private configs, secrets, host-specific data.
+Concrete drivers and site-specific overlays live in separate repositories. A
+driver must be named explicitly; the core will never assume one.
 
-## Core principles
-- No secrets, tokens, certificates, private IPs, tailnet names, or customer data in git history.
-- Router support is adapter-based (`RouterAdapter`); BE900 is not a core default.
-- Bypass/DPI/exit-pool/private infra modules are separate private modules.
+## Layout
 
-## Security checks
-Run before any push:
+- `router/` — driver-neutral router adapter, config and registry.
+- `docs/ARCHITECTURE.md` — core/private split and audit rule.
+- `scripts/public_audit.py` — secret and owner-identifier audit.
+- `scripts/public_export.py` — clean tree export without git history.
 
-```bash
-python3 scripts/public_audit.py .
-```
+## Policy
 
-The audit blocks secret-shaped strings and private identifiers (private IPs, `*.ts.net`, home paths, tokens/keys, Telegram links, MAC identifiers in sensitive files).
+Every published change must pass the audit. Private credentials, certificates,
+client profiles, site inventories and private addresses are never exported.
