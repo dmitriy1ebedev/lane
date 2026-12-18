@@ -25,6 +25,8 @@ driver must be named explicitly; the core will never assume one.
   partial writes on Linux and macOS. The caller chooses the storage path.
 - `docs/ARCHITECTURE.md` — core/private split and audit rule.
 - `docs/MODULES.md` — how private drivers and overlays attach to the core.
+- `docs/ROADMAP.md` — public, sanitized roadmap for the core.
+- `CONTRIBUTING.md` — fork/branch/PR workflow and local checks.
 - `docs/RELEASE_GC.md` — what release generation cleanup protects.
 - `docs/TRANSACTIONS.md` — what the transaction primitives guarantee.
 - `scripts/public_audit.py` — secret and owner-identifier audit.
