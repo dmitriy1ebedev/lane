@@ -25,18 +25,18 @@ func TestPlanValidation(t *testing.T) {
 
 func TestIdempotencyReplayAndConflict(t *testing.T) {
 	index := NewIdempotencyIndex()
-	first, replay := index.Remember("key-1", "digest-1", "tx-1", Prepared)
-	if replay {
-		t.Fatal("first request reported as replay")
+	first, replay, err := index.Remember("key-1", "digest-1", "tx-1", Prepared)
+	if replay || err != nil {
+		t.Fatal(replay, err)
 	}
-	again, replay := index.Remember("key-1", "digest-1", "tx-1", Prepared)
-	if !replay || again != first {
+	again, replay, err := index.Remember("key-1", "digest-1", "tx-1", Prepared)
+	if err != nil || !replay || again != first {
 		t.Fatal("exact replay not recognized")
 	}
-	if _, ok := index.Remember("key-1", "digest-2", "tx-1", Prepared); ok {
+	if _, _, err := index.Remember("key-1", "digest-2", "tx-1", Prepared); err == nil {
 		t.Fatal("digest conflict accepted")
 	}
-	if _, ok := index.Remember("key-1", "digest-1", "tx-2", Prepared); ok {
+	if _, _, err := index.Remember("key-1", "digest-1", "tx-2", Prepared); err == nil {
 		t.Fatal("transaction conflict accepted")
 	}
 	if got, ok := index.Get("key-1"); !ok || got != first {
@@ -117,20 +117,24 @@ func TestRollbackTicketFailClosed(t *testing.T) {
 }
 
 func TestReconcileFailClosed(t *testing.T) {
-	ticket := RollbackTicket{Armed: true, Independent: true}
-	if Reconcile(ObservedOld, ticket, true) != KeepOld {
+	now := time.Now().UTC()
+	ticket := RollbackTicket{Armed: true, Independent: true, SnapshotDigest: "digest", Deadline: now.Add(time.Minute)}
+	if Reconcile(ObservedOld, ticket, true, now) != KeepOld {
 		t.Fatal("old state not kept")
 	}
-	if Reconcile(ObservedNew, ticket, false) != Hold {
+	if Reconcile(ObservedNew, ticket, false, now) != Hold {
 		t.Fatal("unconfirmed result promoted")
 	}
-	if Reconcile(ObservedNew, ticket, true) != VerifyNew {
+	if Reconcile(ObservedNew, ticket, true, now) != VerifyNew {
 		t.Fatal("confirmed result held")
 	}
-	if Reconcile(ObservedMixed, ticket, false) != RestoreOld {
+	if Reconcile(ObservedMixed, ticket, false, now) != RestoreOld {
 		t.Fatal("mixed result not restored")
 	}
-	if Reconcile(ObservedUnknown, ticket, true) != Hold {
+	if Reconcile(ObservedMixed, ticket, false, ticket.Deadline) != Hold {
+		t.Fatal("expired rollback accepted")
+	}
+	if Reconcile(ObservedUnknown, ticket, true, now) != Hold {
 		t.Fatal("unknown result retried")
 	}
 	if RequireKnownState(ObservedUnknown) == nil || RequireKnownState(ObservedState("OTHER")) == nil {

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sort"
+	"sync"
 	"time"
 )
 
@@ -57,29 +58,34 @@ type RequestRecord struct {
 
 // IdempotencyIndex remembers accepted requests. A key with a different digest
 // or transaction is a conflict, not a replay.
-type IdempotencyIndex struct{ records map[string]RequestRecord }
+type IdempotencyIndex struct {
+	mu      sync.Mutex
+	records map[string]RequestRecord
+}
 
 // NewIdempotencyIndex returns an empty in-memory index.
 func NewIdempotencyIndex() *IdempotencyIndex { return &IdempotencyIndex{} }
 
-// Remember records a request or recognizes its exact replay. Empty fields and
-// mismatched keys never create a record.
-func (i *IdempotencyIndex) Remember(key, digest, tx string, state State) (RequestRecord, bool) {
+// Remember records a request and reports whether it is a replay. Conflicting
+// or incomplete requests return an error and never change the index.
+func (i *IdempotencyIndex) Remember(key, digest, tx string, state State) (RequestRecord, bool, error) {
 	if i == nil || key == "" || digest == "" || tx == "" {
-		return RequestRecord{}, false
+		return RequestRecord{}, false, errors.New("incomplete idempotency request")
 	}
+	i.mu.Lock()
+	defer i.mu.Unlock()
 	if old, ok := i.records[key]; ok {
 		if old.Digest != digest || old.TxID != tx {
-			return old, false
+			return RequestRecord{}, false, errors.New("idempotency key conflict")
 		}
-		return old, true
+		return old, true, nil
 	}
 	if i.records == nil {
 		i.records = map[string]RequestRecord{}
 	}
 	record := RequestRecord{Key: key, Digest: digest, TxID: tx, State: state}
 	i.records[key] = record
-	return record, false
+	return record, false, nil
 }
 
 // Get returns a previously accepted request.
@@ -87,6 +93,8 @@ func (i *IdempotencyIndex) Get(key string) (RequestRecord, bool) {
 	if i == nil {
 		return RequestRecord{}, false
 	}
+	i.mu.Lock()
+	defer i.mu.Unlock()
 	record, ok := i.records[key]
 	return record, ok
 }
@@ -253,17 +261,17 @@ const (
 )
 
 // Reconcile never promotes an unknown or unconfirmed result.
-func Reconcile(observed ObservedState, ticket RollbackTicket, operatorConfirmed bool) ReconcileAction {
+func Reconcile(observed ObservedState, ticket RollbackTicket, operatorConfirmed bool, now time.Time) ReconcileAction {
 	switch observed {
 	case ObservedOld:
 		return KeepOld
 	case ObservedNew:
-		if operatorConfirmed && ticket.Armed && ticket.Independent {
+		if operatorConfirmed && ticket.CanApply(now) == nil {
 			return VerifyNew
 		}
 		return Hold
 	case ObservedMixed:
-		if ticket.Armed && ticket.Independent {
+		if ticket.CanApply(now) == nil {
 			return RestoreOld
 		}
 		return Hold
