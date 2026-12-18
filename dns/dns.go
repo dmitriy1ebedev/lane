@@ -20,6 +20,7 @@ type Type string
 
 const (
 	TypeA     Type = "A"
+	TypeAAAA  Type = "AAAA"
 	TypeCNAME Type = "CNAME"
 )
 
@@ -78,6 +79,11 @@ func (r Record) Validate() error {
 		addr, err := netip.ParseAddr(r.Value)
 		if err != nil || !addr.Is4() || addr.IsUnspecified() {
 			return fmt.Errorf("dns: invalid A value %q", r.Value)
+		}
+	case TypeAAAA:
+		addr, err := netip.ParseAddr(r.Value)
+		if err != nil || !addr.Is6() || addr.Is4In6() || addr.IsUnspecified() || addr.Zone() != "" {
+			return fmt.Errorf("dns: invalid AAAA value %q", r.Value)
 		}
 	case TypeCNAME:
 		if !validName(r.Value) {
@@ -157,6 +163,11 @@ func (c *Compiler) Compile(ctx context.Context) (Plan, error) {
 		return plan, nil
 	}
 	firstByName := map[string]Record{}
+	type recordSet struct {
+		name string
+		kind Type
+	}
+	ttls := map[recordSet]int{}
 	seen := map[Record]bool{}
 	for i, source := range c.sources {
 		if err := ctx.Err(); err != nil {
@@ -175,12 +186,12 @@ func (c *Compiler) Compile(ctx context.Context) (Plan, error) {
 			if err := record.Validate(); err != nil {
 				return Plan{}, fmt.Errorf("dns: source %d: %w", i, err)
 			}
+			if record.Type == TypeAAAA {
+				record.Value = netip.MustParseAddr(record.Value).String()
+			}
 			if first, ok := firstByName[record.Name]; ok {
-				if first.Type != record.Type {
+				if first.Type != record.Type && (first.Type == TypeCNAME || record.Type == TypeCNAME) {
 					return Plan{}, fmt.Errorf("dns: conflicting record types for %q", record.Name)
-				}
-				if first.TTL != record.TTL {
-					return Plan{}, fmt.Errorf("dns: conflicting ttl for %q", record.Name)
 				}
 				if record.Type == TypeCNAME && first.Value != record.Value {
 					return Plan{}, fmt.Errorf("dns: conflicting CNAME targets for %q", record.Name)
@@ -188,6 +199,11 @@ func (c *Compiler) Compile(ctx context.Context) (Plan, error) {
 			} else {
 				firstByName[record.Name] = record
 			}
+			set := recordSet{record.Name, record.Type}
+			if ttl, ok := ttls[set]; ok && ttl != record.TTL {
+				return Plan{}, fmt.Errorf("dns: conflicting ttl for %q", record.Name)
+			}
+			ttls[set] = record.TTL
 			if seen[record] {
 				continue
 			}

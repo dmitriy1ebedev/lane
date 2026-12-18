@@ -236,3 +236,21 @@ func TestCompileRejectsCNAMECycles(t *testing.T) {
 		t.Fatalf("chain ending outside the supplied records: %v", err)
 	}
 }
+
+func TestCompileDualStackRecords(t *testing.T) {
+	a := docA("example.test", "192.0.2.10", 60)
+	v6 := Record{Name: a.Name, Type: TypeAAAA, Value: "2001:0DB8:0:0::1", TTL: 120}
+	canonical := v6
+	canonical.Value = "2001:db8::1"
+	plan, err := New(source(v6, a), source(canonical)).Compile(context.Background())
+	if err != nil || len(plan.Records) != 2 || plan.Records[0] != a || plan.Records[1] != canonical {
+		t.Fatalf("dual-stack plan: %+v, %v", plan, err)
+	}
+
+	for _, value := range []string{"192.0.2.10", "::", "::ffff:192.0.2.10", "2001:db8::1%test"} {
+		v6.Value = value
+		if err := v6.Validate(); err == nil {
+			t.Errorf("accepted invalid AAAA value %q", value)
+		}
+	}
+}
