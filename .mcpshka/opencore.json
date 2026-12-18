@@ -12,6 +12,8 @@
     "docs/MODULES.md",
     "docs/TRANSACTIONS.md",
     "go.mod",
+    "hostread/hostread.go",
+    "hostread/hostread_test.go",
     "hostload/hostload.go",
     "hostload/hostload_test.go",
     "incidents/incidents.go",
