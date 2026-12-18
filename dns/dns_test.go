@@ -217,3 +217,22 @@ func TestCompileValidatesRecordSetsAcrossSources(t *testing.T) {
 		t.Fatalf("multiple CNAME targets: %v", err)
 	}
 }
+
+func TestCompileRejectsCNAMECycles(t *testing.T) {
+	ctx := context.Background()
+	a := docCNAME("a.example.test", "b.example.test", 60)
+	b := docCNAME("b.example.test", "a.example.test", 60)
+	if _, err := New(source(a), source(b)).Compile(ctx); err == nil || !strings.Contains(err.Error(), "CNAME cycle") {
+		t.Fatalf("cross-source cycle: %v", err)
+	}
+
+	a.Value = a.Name
+	if _, err := New(source(a)).Compile(ctx); err == nil || !strings.Contains(err.Error(), "CNAME cycle") {
+		t.Fatalf("self-reference: %v", err)
+	}
+
+	a.Value = "external.example.test"
+	if _, err := New(source(a, b)).Compile(ctx); err != nil {
+		t.Fatalf("chain ending outside the supplied records: %v", err)
+	}
+}

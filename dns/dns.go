@@ -205,6 +205,9 @@ func (c *Compiler) Compile(ctx context.Context) (Plan, error) {
 		}
 		return a.Value < b.Value
 	})
+	if err := validateAliases(plan.Records, firstByName); err != nil {
+		return Plan{}, err
+	}
 	data, err := json.Marshal(plan.Records)
 	if err != nil {
 		return Plan{}, err
@@ -216,4 +219,25 @@ func (c *Compiler) Compile(ctx context.Context) (Plan, error) {
 		return Plan{}, err
 	}
 	return plan, nil
+}
+
+func validateAliases(records []Record, firstByName map[string]Record) error {
+	// Each walk marks the aliases it visits with its own starting name.
+	// Encountering a mark from an earlier walk means that suffix is acyclic.
+	visited := make(map[string]string)
+	for _, record := range records {
+		if record.Type != TypeCNAME {
+			continue
+		}
+		for alias := record; alias.Type == TypeCNAME; alias = firstByName[alias.Value] {
+			if origin, ok := visited[alias.Name]; ok {
+				if origin == record.Name {
+					return fmt.Errorf("dns: CNAME cycle at %q", alias.Name)
+				}
+				break
+			}
+			visited[alias.Name] = record.Name
+		}
+	}
+	return nil
 }
