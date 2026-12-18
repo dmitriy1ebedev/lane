@@ -12,6 +12,8 @@
     "docs/MODULES.md",
     "docs/TRANSACTIONS.md",
     "go.mod",
+    "hostload/hostload.go",
+    "hostload/hostload_test.go",
     "journal/journal.go",
     "journal/journal_test.go",
     "module/module.go",

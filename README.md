@@ -13,6 +13,7 @@ driver must be named explicitly; the core will never assume one.
 
 - `router/` — driver-neutral router adapter, config and registry.
 - `module/` — neutral registry for private drivers and other modules.
+- `hostload/` — host pressure from caller-supplied proc/cgroup roots.
 - `transaction/` — guarded mutation primitives: plans, replay, journal,
   preflight, rollback and reconciliation.
 - `journal/` — durable JSON Lines storage with rotation and recovery of
