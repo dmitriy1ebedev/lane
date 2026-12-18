@@ -13,6 +13,8 @@ driver must be named explicitly; the core will never assume one.
 
 - `router/` — driver-neutral router adapter, config and registry.
 - `module/` — neutral registry for private drivers and other modules.
+- `migrationgate/` — phase gates over supplied evidence, rollback and baseline.
+- `routerbaseline/` — driver-neutral facts, capabilities, management and snapshots.
 - `hostload/` — host pressure from caller-supplied proc/cgroup roots.
 - `hostread/` — read-only Linux IPv4 route and DNS snapshots and drift reports.
 - `incidents/` — outage summaries from supplied event logs and release records.
