@@ -12,6 +12,8 @@
     "docs/MODULES.md",
     "docs/TRANSACTIONS.md",
     "go.mod",
+    "journal/journal.go",
+    "journal/journal_test.go",
     "module/module.go",
     "module/module_test.go",
     "router/router.go",

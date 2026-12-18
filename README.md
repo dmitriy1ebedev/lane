@@ -15,6 +15,8 @@ driver must be named explicitly; the core will never assume one.
 - `module/` — neutral registry for private drivers and other modules.
 - `transaction/` — guarded mutation primitives: plans, replay, journal,
   preflight, rollback and reconciliation.
+- `journal/` — durable JSON Lines storage with rotation and recovery of
+  partial writes on Linux and macOS. The caller chooses the storage path.
 - `docs/ARCHITECTURE.md` — core/private split and audit rule.
 - `docs/MODULES.md` — how private drivers and overlays attach to the core.
 - `docs/TRANSACTIONS.md` — what the transaction primitives guarantee.
