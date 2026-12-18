@@ -1,0 +1,15 @@
+.env
+*.key
+*.pem
+*.secret
+*.p12
+secrets/
+certs/
+clients.d/
+access.yaml
+inventory.yaml
+logs/
+snapshots/
+out/
+.build/
+/private/
