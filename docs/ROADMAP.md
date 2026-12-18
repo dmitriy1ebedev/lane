@@ -13,7 +13,6 @@ Everything here should be demonstrable with synthetic fixtures.
 
 | Work | What users get | Acceptance |
 | --- | --- | --- |
-| [Offline diagnostic report](https://github.com/dmitriy1ebedev/lane/issues/1) | Review a saved snapshot, including device inventory and service health, with one CLI command. | A documented example runs from a clean checkout; invalid input fails and missing observations are identified explicitly. |
 | [Compare snapshots](https://github.com/dmitriy1ebedev/lane/issues/3) | Compare two saved observations to see which devices and service states changed. | Equal snapshots yield no changes; additions, removals and changed states are distinct; incomplete input cannot produce a clean bill of health. |
 
 ## Next — make modules easier to build and maintain
@@ -35,6 +34,8 @@ Everything here should be demonstrable with synthetic fixtures.
   should show failure and recovery as well as a successful run.
 
 ## Available today
+
+- [Offline diagnostics from saved snapshots](STATUS.md#offline-diagnostics).
 
 - **CLI:** status and guest commands, plus [offline DNS plan and diff](DNS.md#first-run-plan-and-compare-dns-records) and [incident timelines](../README.md#offline-incident-timeline).
 - **Observations:** [inventory](INVENTORY.md), [health](HEALTH.md),

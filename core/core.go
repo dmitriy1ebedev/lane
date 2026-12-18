@@ -11,11 +11,14 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/dmitriy1ebedev/lane/dns"
 	"github.com/dmitriy1ebedev/lane/guest"
+	"github.com/dmitriy1ebedev/lane/health"
 	"github.com/dmitriy1ebedev/lane/incidents"
 	"github.com/dmitriy1ebedev/lane/module"
 	"github.com/dmitriy1ebedev/lane/router"
@@ -217,6 +220,8 @@ func (c *Core) Run(ctx context.Context, args []string, stdout, stderr io.Writer)
 		return writeJSON(stdout, stderr, c.Status())
 	case "snapshot":
 		return c.runSnapshot(ctx, stdout, stderr)
+	case "diagnose":
+		return runOfflineDiagnostics(ctx, args[1:], stdout, stderr)
 	case "incidents":
 		return runIncidentTimeline(ctx, args[1:], stdout, stderr)
 	case "dns":
@@ -316,6 +321,7 @@ func (c *Core) usage(out io.Writer) {
 	fmt.Fprintln(out, "  guest     guest snapshot and authorization (requires a guest service)")
 	fmt.Fprintln(out, "  dns       compile or compare DNS record files")
 	fmt.Fprintln(out, "  incidents order saved incident observations")
+	fmt.Fprintln(out, "  diagnose  summarize an offline status snapshot")
 	fmt.Fprintln(out, "  help      show this help")
 }
 
@@ -376,43 +382,50 @@ func compileDNSFiles(ctx context.Context, paths []string) (dns.Plan, error) {
 }
 
 func readJSONArray[T any](ctx context.Context, path, feature string) ([]T, error) {
-	if err := ctx.Err(); err != nil {
+	var records []T
+	if err := readJSONFile(ctx, path, feature, &records); err != nil {
 		return nil, err
+	}
+	if records == nil {
+		return nil, fmt.Errorf("%s: %q must contain a JSON array", feature, path)
+	}
+	return records, nil
+}
+
+func readJSONFile(ctx context.Context, path, feature string, target any) error {
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	info, err := os.Stat(path)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s: %q must be a regular file", feature, path)
+		return fmt.Errorf("%s: %q must be a regular file", feature, path)
 	}
 	file, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer file.Close()
 
 	const maxBytes = 1 << 20
 	data, err := io.ReadAll(io.LimitReader(file, maxBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("%s: read %q: %w", feature, path, err)
+		return fmt.Errorf("%s: read %q: %w", feature, path, err)
 	}
 	if len(data) > maxBytes {
-		return nil, fmt.Errorf("%s: %q exceeds the 1 MiB input limit", feature, path)
+		return fmt.Errorf("%s: %q exceeds the 1 MiB input limit", feature, path)
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
-	var records []T
-	if err := decoder.Decode(&records); err != nil {
-		return nil, fmt.Errorf("%s: decode %q: %w", feature, path, err)
-	}
-	if records == nil {
-		return nil, fmt.Errorf("%s: %q must contain a JSON array", feature, path)
+	if err := decoder.Decode(target); err != nil {
+		return fmt.Errorf("%s: decode %q: %w", feature, path, err)
 	}
 	if err := decoder.Decode(new(json.RawMessage)); err != io.EOF {
-		return nil, fmt.Errorf("%s: extra data after the array in %q", feature, path)
+		return fmt.Errorf("%s: extra data after the JSON value in %q", feature, path)
 	}
-	return records, nil
+	return ctx.Err()
 }
 
 func runIncidentTimeline(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -432,4 +445,60 @@ func runIncidentTimeline(ctx context.Context, args []string, stdout, stderr io.W
 		return writeCommandError(stdout, stderr, err)
 	}
 	return writeJSON(stdout, stderr, map[string]any{"ok": true, "timeline": timeline})
+}
+
+type savedHealthReport struct {
+	health.Report
+	Result *struct {
+		health.Result
+		OK *bool `json:"ok"`
+	} `json:"result"`
+}
+
+func runOfflineDiagnostics(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) != 1 {
+		fmt.Fprintln(stderr, "usage: lane diagnose <snapshot.json>")
+		return 2
+	}
+	var saved *struct {
+		status.Snapshot
+		Health struct {
+			Reports     []savedHealthReport `json:"reports"`
+			Unavailable []string            `json:"unavailable,omitempty"`
+		} `json:"health"`
+	}
+	if err := readJSONFile(ctx, args[0], "diagnose", &saved); err != nil {
+		return writeCommandError(stdout, stderr, err)
+	}
+	if saved == nil || strings.TrimSpace(saved.Version) == "" || saved.ActualMutation {
+		return writeCommandError(stdout, stderr, errors.New("diagnose: expected a versioned read-only snapshot"))
+	}
+
+	devices := saved.Inventory.Devices
+	unavailable := append([]string{}, saved.Unavailable...)
+	unavailable = append(unavailable, saved.Inventory.Unavailable...)
+	unavailable = append(unavailable, saved.Health.Unavailable...)
+	if devices == nil {
+		unavailable = append(unavailable, "inventory: no device observations")
+	}
+	if len(saved.Health.Reports) == 0 {
+		unavailable = append(unavailable, "health: no endpoint observations")
+	}
+	counts := map[string]int{"healthy": 0, "unhealthy": 0, "unavailable": 0}
+	for _, report := range saved.Health.Reports {
+		switch {
+		case report.Error != "" || report.Result == nil || report.Result.OK == nil:
+			counts["unavailable"]++
+		case *report.Result.OK:
+			counts["healthy"]++
+		default:
+			counts["unhealthy"]++
+		}
+	}
+	slices.Sort(unavailable)
+	return writeJSON(stdout, stderr, map[string]any{
+		"ok": true, "version": saved.Version, "devices": devices,
+		"health": counts, "unavailable": slices.Compact(unavailable),
+		"actual_mutation": false,
+	})
 }

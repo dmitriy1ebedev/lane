@@ -407,3 +407,30 @@ func TestIncidentTimelineCLI(t *testing.T) {
 	run(`[{"kind":"service","start":"2026-01-01T12:00:00Z","recovered_at":"2026-01-01T11:00:00Z"}]`, 1)
 	run(`[{"kind":"service"}]`, 1)
 }
+
+func TestOfflineDiagnostics(t *testing.T) {
+	c, err := New("", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "snapshot.json")
+	for _, tc := range []struct {
+		input string
+		code  int
+		want  string
+	}{
+		{`{"version":"example"}`, 0, "inventory: no device observations"},
+		{`{"version":"example","health":{"reports":[{"result":{"ok":true}},{"result":{"ok":false}},{"result":{}},{"result":{"ok":true},"error":"no observation"}]}}`, 0, `"health":{"healthy":1,"unavailable":2,"unhealthy":1}`},
+		{`null`, 1, "expected a versioned read-only snapshot"},
+		{`{"version":"example","actual_mutation":true}`, 1, "expected a versioned read-only snapshot"},
+		{`{"version":"example"} {}`, 1, "extra data"},
+	} {
+		if err := os.WriteFile(path, []byte(tc.input), 0600); err != nil {
+			t.Fatal(err)
+		}
+		var stdout, stderr bytes.Buffer
+		if code := c.Run(context.Background(), []string{"diagnose", path}, &stdout, &stderr); code != tc.code || !strings.Contains(stdout.String(), tc.want) {
+			t.Fatalf("diagnose %s: exit=%d, stdout=%s, stderr=%s", tc.input, code, &stdout, &stderr)
+		}
+	}
+}

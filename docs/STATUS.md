@@ -30,3 +30,31 @@ returns code 2 and an explicit `status_snapshot: no status service registered`
 unavailable item. The CLI passes a nil router config, so `router: no driver
 specified` stays in `Unavailable` rather than selecting a default driver. The
 command never mutates the host, a router or a service.
+
+## Offline diagnostics
+
+Build the binary and summarize the `snapshot` object from a saved `lane snapshot` response.
+This synthetic example supplies that object directly:
+
+```sh
+go build -o lane ./cmd/lane
+cat > snapshot.json <<'EOF'
+{
+  "version": "example",
+  "inventory": {"devices": [{"id":"demo","name":"Demo device","enabled":true}]},
+  "health": {"reports": [
+    {"result":{"ok":true}},
+    {"result":{"ok":false}},
+    {"error":"probe unavailable"}
+  ]}
+}
+EOF
+./lane diagnose snapshot.json
+```
+
+The report lists the observed devices and counts healthy, unhealthy and
+unavailable endpoint observations separately. A probe error or missing result
+counts as unavailable. Missing device or endpoint observations are listed
+under `unavailable`. Existing inventory and health availability notes are
+preserved. The command reads a local JSON file of at most 1 MiB and makes no
+live probes or changes.
