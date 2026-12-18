@@ -13,6 +13,7 @@ driver must be named explicitly; the core will never assume one.
 
 - `router/` — driver-neutral router adapter, config and registry.
 - `docs/ARCHITECTURE.md` — core/private split and audit rule.
+- `docs/MODULES.md` — how private drivers and overlays attach to the core.
 - `scripts/public_audit.py` — secret and owner-identifier audit.
 - `scripts/public_export.py` — clean tree export without git history.
 
