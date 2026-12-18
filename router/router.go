@@ -6,6 +6,7 @@ package router
 import (
 	"context"
 	"errors"
+	"sort"
 	"strings"
 )
 
@@ -107,4 +108,15 @@ func (r *Registry) Open(cfg Config) (Adapter, error) {
 		return nil, errors.New("unsupported router driver")
 	}
 	return factory(cfg)
+}
+
+// Names returns registered driver names in stable order. An empty registry
+// stays empty; the core never invents a default driver.
+func (r *Registry) Names() []string {
+	out := make([]string, 0, len(r.factories))
+	for name := range r.factories {
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return out
 }

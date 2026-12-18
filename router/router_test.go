@@ -40,6 +40,22 @@ func TestRegistryRequiresExplicitDriver(t *testing.T) {
 	}
 }
 
+func TestRegistryNamesAreStable(t *testing.T) {
+	registry := NewRegistry()
+	if names := registry.Names(); len(names) != 0 {
+		t.Fatalf("empty registry names = %v", names)
+	}
+	for _, name := range []string{"zeta", "alpha"} {
+		if err := registry.Register(name, func(Config) (Adapter, error) { return fakeAdapter{}, nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	names := registry.Names()
+	if len(names) != 2 || names[0] != "alpha" || names[1] != "zeta" {
+		t.Fatalf("names = %v", names)
+	}
+}
+
 func TestConfigRedacted(t *testing.T) {
 	cfg := Config{Driver: "fake", Endpoint: "https://router.example", Username: "admin", Password: "synthetic-value"}
 	got := cfg.Redacted()

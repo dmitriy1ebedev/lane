@@ -30,12 +30,13 @@ proofs are tracked outside this repository.
 - Driver-neutral facts, capabilities, management and snapshots
   (`routerbaseline/`).
 - Root-scoped, fail-closed release generation cleanup (`releasegc/`).
+- Minimal public CLI entrypoint with extension handlers and explicit unavailable
+  results (`core/`, `cmd/lane/`).
 - Secret/identifier audit and clean export scripts.
 - CI and audit on both `push` and `pull_request`, with SHA-256 checkout support.
 
 ## In progress
 
-- Minimal public CLI/API entrypoint: cross-package wiring, no private commands.
 - Router-neutral inventory tests with a fake adapter.
 - Surface-by-surface porting of neutral features.
 
