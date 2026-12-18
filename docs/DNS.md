@@ -34,22 +34,41 @@ appears in both lists. Both plans must come from successful, complete compiles:
 an unavailable source might hide records and must not be interpreted as a
 deletion. Comparing plans performs no DNS operations.
 
-## Public CLI
+## First run: plan and compare DNS records
 
-Provide local JSON files containing arrays of records. For example, save this
-as `before.json`:
+From a clean checkout, build the public binary and create two synthetic inputs:
 
-```json
+<!-- dns-walkthrough -->
+```sh
+go build -o lane ./cmd/lane
+cat > before.json <<'EOF'
 [
   {"name":"service.example.test","type":"A","value":"192.0.2.10","ttl":60},
   {"name":"service.example.test","type":"AAAA","value":"2001:db8::10","ttl":60}
 ]
+EOF
+cat > after.json <<'EOF'
+[
+  {"name":"service.example.test","type":"A","value":"192.0.2.20","ttl":60},
+  {"name":"service.example.test","type":"AAAA","value":"2001:db8::10","ttl":60}
+]
+EOF
+./lane dns plan before.json
+./lane dns diff before.json before.json
+./lane dns diff before.json after.json
 ```
+<!-- /dns-walkthrough -->
 
-```sh
-go run ./cmd/lane dns plan before.json
-go run ./cmd/lane dns diff before.json after.json
-```
+Read the JSON output:
+
+| Command | Expected result |
+| --- | --- |
+| `plan before.json` | `plan.records` contains both records and `plan.digest` identifies the compiled set. |
+| `diff before.json before.json` | `delta.added` and `delta.removed` are both empty arrays. |
+| `diff before.json after.json` | `delta.removed` contains `192.0.2.10`; `delta.added` contains `192.0.2.20`. The unchanged AAAA record appears in neither list. |
+
+All three commands exit with status 0. A non-empty diff is a valid result, so
+check the arrays to detect changes. No resolver or hardware is needed.
 
 `plan` accepts multiple files and merges them, checking for conflicts across
 files. For `diff`, each file represents one complete view. An explicit `[]`

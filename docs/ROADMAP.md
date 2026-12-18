@@ -15,7 +15,6 @@ Everything here should be demonstrable with synthetic fixtures.
 | --- | --- | --- |
 | [Offline diagnostic report](https://github.com/dmitriy1ebedev/lane/issues/1) | Review a saved snapshot, including device inventory and service health, with one CLI command. | A documented example runs from a clean checkout; invalid input fails and missing observations are identified explicitly. |
 | [Compare snapshots](https://github.com/dmitriy1ebedev/lane/issues/3) | Compare two saved observations to see which devices and service states changed. | Equal snapshots yield no changes; additions, removals and changed states are distinct; incomplete input cannot produce a clean bill of health. |
-| [First-run walkthrough](https://github.com/dmitriy1ebedev/lane/issues/2) | Go from building Lane to planning and comparing DNS records using sample files. | Every command is exercised by an existing or added smoke check; no hardware or credentials are required. **Good first contribution.** |
 
 ## Next — make modules easier to build and maintain
 
@@ -37,7 +36,7 @@ Everything here should be demonstrable with synthetic fixtures.
 
 ## Available today
 
-- **CLI:** status and guest commands, plus offline DNS plan, diff and [incident timelines](../README.md#offline-incident-timeline).
+- **CLI:** status and guest commands, plus [offline DNS plan and diff](DNS.md#first-run-plan-and-compare-dns-records) and [incident timelines](../README.md#offline-incident-timeline).
 - **Observations:** [inventory](INVENTORY.md), [health](HEALTH.md),
   [status snapshots](STATUS.md), host pressure, route and DNS drift, and
   incident summaries.

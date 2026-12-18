@@ -27,7 +27,7 @@ driver must be named explicitly; the core will never assume one.
 - `releasegc/` — fail-closed cleanup of unused release generations.
 - `hostload/` — host pressure from caller-supplied proc/cgroup roots.
 - `hostread/` — read-only Linux IPv4 route and DNS snapshots and drift reports.
-- `dns/` — [deterministic DNS record compiler](docs/DNS.md) over caller-supplied sources.
+- `dns/` — [deterministic DNS record compiler](docs/DNS.md) with a [first-run walkthrough](docs/DNS.md#first-run-plan-and-compare-dns-records).
 - `incidents/` — outage summaries from supplied event logs and release records.
 - `transaction/` — guarded mutation primitives: plans, replay, journal,
   preflight, rollback and reconciliation.
