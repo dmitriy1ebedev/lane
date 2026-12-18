@@ -4,14 +4,17 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 	"sync"
 
+	"github.com/dmitriy1ebedev/lane/dns"
 	"github.com/dmitriy1ebedev/lane/guest"
 	"github.com/dmitriy1ebedev/lane/module"
 	"github.com/dmitriy1ebedev/lane/router"
@@ -46,7 +49,7 @@ type Status struct {
 var coreLibraries = []string{
 	"transaction", "journal", "migrationgate", "routerbaseline",
 	"releasegc", "hostload", "hostread", "incidents",
-	"inventory", "health", "status", "guest", "releases",
+	"inventory", "health", "status", "guest", "releases", "dns",
 }
 
 // Core composes the public registries and the command router.
@@ -213,6 +216,8 @@ func (c *Core) Run(ctx context.Context, args []string, stdout, stderr io.Writer)
 		return writeJSON(stdout, stderr, c.Status())
 	case "snapshot":
 		return c.runSnapshot(ctx, stdout, stderr)
+	case "dns":
+		return runDNS(ctx, args[1:], stdout, stderr)
 	case "guest":
 		return c.runGuest(ctx, args[1:], stdout, stderr)
 	default:
@@ -306,6 +311,7 @@ func (c *Core) usage(out io.Writer) {
 	fmt.Fprintln(out, "  status    report registered adapters and libraries")
 	fmt.Fprintln(out, "  snapshot  read status snapshot (requires a status service)")
 	fmt.Fprintln(out, "  guest     guest snapshot and authorization (requires a guest service)")
+	fmt.Fprintln(out, "  dns       compile or compare DNS record files")
 	fmt.Fprintln(out, "  help      show this help")
 }
 
@@ -324,4 +330,83 @@ func writeJSON(stdout, stderr io.Writer, value any) int {
 		return 1
 	}
 	return 0
+}
+
+func runDNS(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	switch {
+	case len(args) >= 2 && args[0] == "plan":
+		plan, err := compileDNSFiles(ctx, args[1:])
+		if err != nil {
+			return writeCommandError(stdout, stderr, err)
+		}
+		return writeJSON(stdout, stderr, map[string]any{"ok": true, "plan": plan})
+	case len(args) == 3 && args[0] == "diff":
+		before, err := compileDNSFiles(ctx, args[1:2])
+		if err != nil {
+			return writeCommandError(stdout, stderr, err)
+		}
+		after, err := compileDNSFiles(ctx, args[2:])
+		if err != nil {
+			return writeCommandError(stdout, stderr, err)
+		}
+		delta, err := dns.Diff(before, after)
+		if err != nil {
+			return writeCommandError(stdout, stderr, err)
+		}
+		return writeJSON(stdout, stderr, map[string]any{"ok": true, "delta": delta})
+	default:
+		fmt.Fprintln(stderr, "usage: lane dns plan <records.json> [more.json ...]")
+		fmt.Fprintln(stderr, "       lane dns diff <before.json> <after.json>")
+		return 2
+	}
+}
+
+func compileDNSFiles(ctx context.Context, paths []string) (dns.Plan, error) {
+	sources := make([]dns.Source, 0, len(paths))
+	for _, path := range paths {
+		sources = append(sources, dns.SourceFunc(func(ctx context.Context) ([]dns.Record, error) {
+			return readDNSFile(ctx, path)
+		}))
+	}
+	return dns.New(sources...).Compile(ctx)
+}
+
+func readDNSFile(ctx context.Context, path string) ([]dns.Record, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("dns: %q must be a regular file", path)
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+
+	const maxBytes = 1 << 20
+	data, err := io.ReadAll(io.LimitReader(file, maxBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("dns: read %q: %w", path, err)
+	}
+	if len(data) > maxBytes {
+		return nil, fmt.Errorf("dns: %q exceeds the 1 MiB input limit", path)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	var records []dns.Record
+	if err := decoder.Decode(&records); err != nil {
+		return nil, fmt.Errorf("dns: decode %q: %w", path, err)
+	}
+	if records == nil {
+		return nil, fmt.Errorf("dns: %q must contain a JSON array", path)
+	}
+	if err := decoder.Decode(new(json.RawMessage)); err != io.EOF {
+		return nil, fmt.Errorf("dns: extra data after the array in %q", path)
+	}
+	return records, nil
 }

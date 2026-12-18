@@ -5,6 +5,8 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -330,5 +332,47 @@ func TestGuestCommandUsesExplicitDecisions(t *testing.T) {
 	}
 	if !snapshot.OK || len(snapshot.Snapshot.Guests) != 1 || snapshot.Snapshot.ActualMutation {
 		t.Fatalf("snapshot = %+v", snapshot)
+	}
+}
+
+func TestDNSCLIWorkflow(t *testing.T) {
+	c, err := New("", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	write := func(name, contents string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(contents), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	before := write("before.json", `[{"name":"service.example.test","type":"A","value":"192.0.2.10","ttl":60}]`)
+	empty := write("empty.json", `[]`)
+	invalid := write("invalid.json", `[{"name":"service.example.test","typo":1}]`)
+	trailing := write("trailing.json", `[] []`)
+	null := write("null.json", `null`)
+	for _, tc := range []struct {
+		args []string
+		code int
+		want string
+	}{
+		{[]string{"dns", "plan", before, empty}, 0, `"actual_mutation":false`},
+		{[]string{"dns", "diff", before, empty}, 0, `"removed":[{"name":"service.example.test"`},
+		{[]string{"dns", "diff", empty, before}, 0, `"added":[{"name":"service.example.test"`},
+		{[]string{"dns", "plan", invalid}, 1, "unknown field"},
+		{[]string{"dns", "plan", trailing}, 1, "extra data"},
+		{[]string{"dns", "plan", null}, 1, "must contain a JSON array"},
+		{[]string{"dns", "plan", dir}, 1, "must be a regular file"},
+		{[]string{"dns", "plan", filepath.Join(dir, "missing.json")}, 1, `"ok":false`},
+		{[]string{"dns", "diff", before}, 2, "usage:"},
+	} {
+		var stdout, stderr bytes.Buffer
+		if code := c.Run(context.Background(), tc.args, &stdout, &stderr); code != tc.code ||
+			!strings.Contains(stdout.String()+stderr.String(), tc.want) {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q", tc.args, code, stdout.String(), stderr.String())
+		}
 	}
 }

@@ -22,8 +22,8 @@ The core has no default domains, no bypass lists and no address tables.
   A CNAME name can have only one target and cannot coexist with address records. Alias cycles within the submitted records are rejected.
   Targets outside those records are allowed. Conflicts, source errors and
   cancellation fail the whole plan.
-- An empty compiler reports `sources: none registered`; an empty source is
-  listed in `Unavailable`. Neither is reported as an empty healthy result.
+- An empty compiler reports `sources: none registered`; a source returning a nil slice is
+  listed in `Unavailable`. A non-nil empty slice records an observed empty set.
 - `ActualMutation` is always `false`. Applying records to a resolver is an
   overlay concern; fixtures use documentation names and addresses only.
 
@@ -33,3 +33,31 @@ The core has no default domains, no bypass lists and no address tables.
 appears in both lists. Both plans must come from successful, complete compiles:
 an unavailable source might hide records and must not be interpreted as a
 deletion. Comparing plans performs no DNS operations.
+
+## Public CLI
+
+Provide local JSON files containing arrays of records. For example, save this
+as `before.json`:
+
+```json
+[
+  {"name":"service.example.test","type":"A","value":"192.0.2.10","ttl":60},
+  {"name":"service.example.test","type":"AAAA","value":"2001:db8::10","ttl":60}
+]
+```
+
+```sh
+go run ./cmd/lane dns plan before.json
+go run ./cmd/lane dns diff before.json after.json
+```
+
+`plan` accepts multiple files and merges them, checking for conflicts across
+files. For `diff`, each file represents one complete view. An explicit `[]`
+means there are no records: it can represent deleting all records when used as
+the after file. Missing, invalid or oversized files stop the command before
+a result is returned. Each input must be a regular file of at most 1 MiB;
+unknown fields, `null` and extra JSON values are rejected.
+
+Results and errors are JSON on stdout. Exit status is 0 for a valid result,
+1 for an input or processing error, and 2 for incorrect command usage. Neither
+command writes configuration or contacts a resolver.

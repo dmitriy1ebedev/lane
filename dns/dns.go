@@ -99,7 +99,8 @@ func (r Record) Validate() error {
 }
 
 // Source supplies records from a caller-owned registry. The core never reads
-// files, network locations or provider APIs by itself.
+// files, network locations or provider APIs by itself. A nil record slice means
+// unavailable; an empty non-nil slice reports an observed empty source.
 type Source interface {
 	Records(ctx context.Context) ([]Record, error)
 }
@@ -177,7 +178,7 @@ func (c *Compiler) Compile(ctx context.Context) (Plan, error) {
 		if err != nil {
 			return Plan{}, fmt.Errorf("dns: source %d: %w", i, err)
 		}
-		if len(records) == 0 {
+		if records == nil {
 			plan.Unavailable = append(plan.Unavailable, fmt.Sprintf("source %d: no records", i))
 			continue
 		}
