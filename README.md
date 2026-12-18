@@ -13,8 +13,11 @@ driver must be named explicitly; the core will never assume one.
 
 - `router/` — driver-neutral router adapter, config and registry.
 - `module/` — neutral registry for private drivers and other modules.
+- `transaction/` — guarded mutation primitives: plans, replay, journal,
+  preflight, rollback and reconciliation.
 - `docs/ARCHITECTURE.md` — core/private split and audit rule.
 - `docs/MODULES.md` — how private drivers and overlays attach to the core.
+- `docs/TRANSACTIONS.md` — what the transaction primitives guarantee.
 - `scripts/public_audit.py` — secret and owner-identifier audit.
 - `scripts/public_export.py` — clean tree export without git history.
 
