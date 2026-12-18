@@ -40,15 +40,14 @@ proofs are tracked outside this repository.
 - Guest access contracts with explicit zones, switches and caller-supplied
   accounting (`guest/`).
 - Release metadata and rollback-ticket assessment (`releases/`).
+- Module author guide with a small audited example (`docs/MODULE_AUTHOR_GUIDE.md`,
+  `examples/moduleprovider/`).
 - CI and audit on both `push` and `pull_request`, with SHA-256 checkout support.
 
 ## In progress
 
 - Surface-by-surface porting of neutral features.
-
-## Planned — public
-
-- Module author guide with small, audited examples.
+- Wire status snapshots and guest decisions into the core CLI.
 
 ## Explicitly outside public scope
 

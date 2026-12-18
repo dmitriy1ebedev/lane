@@ -43,6 +43,7 @@ type Status struct {
 var coreLibraries = []string{
 	"transaction", "journal", "migrationgate", "routerbaseline",
 	"releasegc", "hostload", "hostread", "incidents",
+	"inventory", "health", "status", "guest", "releases",
 }
 
 // Core composes the public registries and the command router.

@@ -20,6 +20,7 @@ driver must be named explicitly; the core will never assume one.
 - `status/` — [read-only status snapshots](docs/STATUS.md) composing inventory, health and host views.
 - `releases/` — [release metadata and rollback assessment](docs/RELEASES.md).
 - `module/` — neutral registry for private drivers and other modules.
+- `examples/moduleprovider/` — minimal audited example module and tests.
 - `migrationgate/` — phase gates over supplied evidence, rollback and baseline.
 - `routerbaseline/` — driver-neutral facts, capabilities, management and snapshots.
 - `releasegc/` — fail-closed cleanup of unused release generations.
@@ -36,6 +37,7 @@ driver must be named explicitly; the core will never assume one.
 - `docs/STATUS.md` — what a read-only status snapshot guarantees.
 - `docs/RELEASES.md` — release metadata and rollback assessment rules.
 - `docs/MODULES.md` — how private drivers and overlays attach to the core.
+- `docs/MODULE_AUTHOR_GUIDE.md` — small example and publication checks for module authors.
 - `docs/ROADMAP.md` — public, sanitized roadmap for the core.
 - `CONTRIBUTING.md` — fork/branch/PR workflow and local checks.
 - `docs/RELEASE_GC.md` — what release generation cleanup protects.

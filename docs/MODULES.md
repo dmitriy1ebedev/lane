@@ -7,6 +7,8 @@ plan/apply/rollback results, and redacted diagnostics.
 A module is a separate package or repository that registers an implementation
 with the core. A module is never imported by the public core by default.
 
+See `docs/MODULE_AUTHOR_GUIDE.md` for a small audited example and publication checks.
+
 ## Rules
 
 - The core must not assume a router vendor, country, ISP, or network policy.
