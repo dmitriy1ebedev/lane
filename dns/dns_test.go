@@ -138,6 +138,19 @@ func TestCompileFailsClosedOnSourceErrorAndCancellation(t *testing.T) {
 	}
 }
 
+func TestCompileDiscardsPlanWhenLastSourceCancels(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	compiler := New(SourceFunc(func(context.Context) ([]Record, error) {
+		cancel()
+		return []Record{docA("example.test", "192.0.2.10", 60)}, nil
+	}))
+	plan, err := compiler.Compile(ctx)
+	if !errors.Is(err, context.Canceled) || len(plan.Records) != 0 || plan.Digest != "" {
+		t.Fatalf("Compile = %+v, %v; want an empty plan and context.Canceled", plan, err)
+	}
+}
+
 func TestCompileRejectsConflicts(t *testing.T) {
 	tests := []struct {
 		name    string

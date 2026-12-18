@@ -207,5 +207,8 @@ func (c *Compiler) Compile(ctx context.Context) (Plan, error) {
 	sum := sha256.Sum256(data)
 	plan.Digest = hex.EncodeToString(sum[:])
 	plan.Unavailable = uniqueSorted(plan.Unavailable)
+	if err := ctx.Err(); err != nil {
+		return Plan{}, err
+	}
 	return plan, nil
 }
