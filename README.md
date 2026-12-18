@@ -2,12 +2,12 @@
 
 Lane is a self-hosted network/home combiner: one place to manage router
 connections, device inventory, guest access, service health checks and release
-pipelines. This repository contains only the neutral core. It has no bundled
-router model, no vendor-specific defaults and no traffic-circumvention
-modules.
+pipelines. This repository contains the driver-neutral core.
 
 Concrete drivers and site-specific overlays live in separate repositories. A
 driver must be named explicitly; the core will never assume one.
+
+[Public roadmap](docs/ROADMAP.md) · [Contributing](CONTRIBUTING.md)
 
 ## Layout
 
@@ -41,7 +41,6 @@ driver must be named explicitly; the core will never assume one.
 - `docs/RELEASES.md` — release metadata and rollback assessment rules.
 - `docs/MODULES.md` — how private drivers and overlays attach to the core.
 - `docs/MODULE_AUTHOR_GUIDE.md` — small example and publication checks for module authors.
-- `docs/ROADMAP.md` — public, sanitized roadmap for the core.
 - `CONTRIBUTING.md` — fork/branch/PR workflow and local checks.
 - `docs/RELEASE_GC.md` — what release generation cleanup protects.
 - `docs/TRANSACTIONS.md` — what the transaction primitives guarantee.

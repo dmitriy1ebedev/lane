@@ -1,69 +1,63 @@
-# Lane core — public roadmap
+# Lane core roadmap
 
-This roadmap covers only the public core and its public module interfaces.
-It is a living document. Private site configuration, real credentials,
-provider subscriptions, circumvention engines and operator-specific acceptance
-proofs are tracked outside this repository.
+Lane brings device inventory, service health, guest access and operational
+diagnostics into one self-hosted toolkit. The public core gives users a way to
+inspect their setup and gives module authors reusable interfaces. Drivers are
+selected explicitly.
 
-## Principles
+This is a plan, not a release calendar. **Now** is ready for scoped proposals,
+**Next** builds on those results, and **Later** needs design feedback first.
+Everything here should be demonstrable with synthetic fixtures.
 
-- The core is driver-neutral and has no default router.
-- Concrete drivers and overlays are selected by explicit name.
-- The core contains no traffic-circumvention logic.
-- Public fixtures use documentation ranges and example names only.
-- Every change must pass the secret/identifier audit and the clean export.
-- Missing optional features return an explicit unavailable result; they never
-  report a false success or a weaker health check.
+## Now — useful workflows from a clean checkout
 
-## Done — public core
+| Work | What users get | Acceptance |
+| --- | --- | --- |
+| Offline diagnostic report | Review a saved snapshot, including device inventory and service health, with one CLI command. | A documented example runs from a clean checkout; invalid input fails and missing observations are identified explicitly. |
+| Incident timeline | Read a synthetic incident log and see what changed, when service degraded, and when it recovered. | Output is ordered and reproducible; an unknown recovery time stays unknown; a binary smoke test exercises the example. |
+| Compare snapshots | Compare two saved observations to see which devices and service states changed. | Equal snapshots yield no changes; additions, removals and changed states are distinct; incomplete input cannot produce a clean bill of health. |
+| First-run walkthrough | Go from building Lane to planning and comparing DNS records using sample files. | Every command is exercised by an existing or added smoke check; no hardware or credentials are required. **Good first contribution.** |
 
-- Driver-neutral router adapter and registry (`router/`).
-- Neutral module registry (`module/`).
-- Guarded mutation primitives: plans, replay, journal, preflight, rollback and
-  reconciliation (`transaction/`).
-- Durable JSON Lines journal with rotation and partial-write repair
-  (`journal/`).
-- Host pressure reader from caller-supplied proc/cgroup roots (`hostload/`).
-- Read-only Linux IPv4 route and DNS snapshots with drift reports (`hostread/`).
-- Outage summaries from supplied event logs and release records (`incidents/`).
-- Phase gates over supplied evidence, rollback and baseline (`migrationgate/`).
-- Driver-neutral facts, capabilities, management and snapshots
-  (`routerbaseline/`).
-- Root-scoped, fail-closed release generation cleanup (`releasegc/`).
-- Minimal public CLI entrypoint with extension handlers and explicit unavailable
-  results (`core/`, `cmd/lane/`).
-- Secret/identifier audit and clean export scripts.
-- Device and profile contracts with read-only inventory snapshots and fake adapter tests.
-- Caller-driven health-check contracts with synthetic probe tests (`health/`).
-- Read-only status snapshots composing inventory, health and host views
-  (`status/`).
-- Guest access contracts with explicit zones, switches and caller-supplied
-  accounting (`guest/`).
-- Release metadata and rollback-ticket assessment (`releases/`).
-- Module author guide with a small audited example (`docs/MODULE_AUTHOR_GUIDE.md`,
-  `examples/moduleprovider/`).
-- CLI wiring for read-only status snapshots and guest decisions (`core/`).
-- Deterministic DNS record compiler over caller-supplied sources (`dns/`).
-- CI and audit on both `push` and `pull_request`, with SHA-256 checkout support.
+## Next — make modules easier to build and maintain
 
-## In progress
+| Work | What module authors get | Acceptance |
+| --- | --- | --- |
+| Driver contract checks | A reusable suite for verifying a driver against the public interfaces. | A fake driver passes; fixtures verify explicit selection, unsupported operations and cancellation. |
+| Module author path | A small example that registers a module and exercises it through the public entrypoint. | An author can follow the guide from a clean checkout and run the example without access to another repository. |
+| Compatibility rules | Published expectations for commands, JSON output and module interfaces. | The guide distinguishes stable and experimental interfaces and shows how to migrate an intentional breaking change. |
+| Release evidence | A public release checklist that ties artifacts back to source. | A clean export and documented build produce a smoke-tested binary; published artifacts identify the source revision and carry checksums; both required workflows pass on that revision. |
 
-- Surface-by-surface porting of neutral features.
+## Later — proposals welcome
 
-## Explicitly outside public scope
+- **Read-only web overview.** Explore a lightweight view for inventory, health
+  and incidents using the same snapshot contracts as the CLI. Start with a
+  fixture-backed prototype and a proposal describing how missing data appears.
+- **Plan and recovery walkthrough.** Demonstrate preview, preflight, journal
+  and rollback as one workflow with a fake driver. A proposed walkthrough
+  should show failure and recovery as well as a successful run.
 
-- Router vendor or firmware defaults: concrete drivers live in private modules.
-- VPN/tunnel/egress providers, subscriptions and site routing policies.
-- Traffic circumvention, DPI engines and domain bypass lists.
-- Real credentials, certificates, client profiles, inventories, addresses and
-  operator-specific network identifiers.
-- Operator-specific acceptance proofs such as live rollbacks, long soaks or
-  phone-based acceptance.
+## Available today
 
-## Contributing
+- **CLI:** status and guest commands, plus offline DNS plan and diff.
+- **Observations:** [inventory](INVENTORY.md), [health](HEALTH.md),
+  [status snapshots](STATUS.md), host pressure, route and DNS drift, and
+  incident summaries.
+- **Safe changes and releases:** [transaction primitives](TRANSACTIONS.md),
+  a durable journal, phase gates, [release and rollback metadata](RELEASES.md),
+  and [release cleanup](RELEASE_GC.md).
+- **Extensions:** driver and module registries, explicit capabilities, and a
+  [module author guide](MODULE_AUTHOR_GUIDE.md) with a working example.
+- **Publication checks:** CI, secret and identifier audit, and a clean export.
 
-See `CONTRIBUTING.md`. Use issues and discussions for proposals; keep examples
-synthetic. External contributors normally work in a fork and open a pull
-request. Trusted collaborators may push branches to this repository, but
-`main` is protected: changes enter through reviewed pull requests with green
-CI and audit checks.
+## Contribute
+
+Start with the [open issues](https://github.com/dmitriy1ebedev/lane/issues)
+and the [contribution guide](../CONTRIBUTING.md). If an item has no issue,
+open one with the intended user outcome, the smallest useful change and
+a concrete way to verify it. Use a short design proposal for changes that
+span multiple packages or affect public compatibility. Discuss the scope
+before implementing those changes.
+
+A pull request should link its issue, show how to reproduce the result with
+synthetic inputs, and pass CI and public audit. Update this roadmap when an
+outcome ships or its priority changes.
