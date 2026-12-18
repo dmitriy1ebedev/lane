@@ -13,10 +13,10 @@ Everything here should be demonstrable with synthetic fixtures.
 
 | Work | What users get | Acceptance |
 | --- | --- | --- |
-| Offline diagnostic report | Review a saved snapshot, including device inventory and service health, with one CLI command. | A documented example runs from a clean checkout; invalid input fails and missing observations are identified explicitly. |
-| Incident timeline | Read a synthetic incident log and see what changed, when service degraded, and when it recovered. | Output is ordered and reproducible; an unknown recovery time stays unknown; a binary smoke test exercises the example. |
-| Compare snapshots | Compare two saved observations to see which devices and service states changed. | Equal snapshots yield no changes; additions, removals and changed states are distinct; incomplete input cannot produce a clean bill of health. |
-| First-run walkthrough | Go from building Lane to planning and comparing DNS records using sample files. | Every command is exercised by an existing or added smoke check; no hardware or credentials are required. **Good first contribution.** |
+| [Offline diagnostic report](https://github.com/dmitriy1ebedev/lane/issues/1) | Review a saved snapshot, including device inventory and service health, with one CLI command. | A documented example runs from a clean checkout; invalid input fails and missing observations are identified explicitly. |
+| [Incident timeline](https://github.com/dmitriy1ebedev/lane/issues/4) | Read a synthetic incident log and see what changed, when service degraded, and when it recovered. | Output is ordered and reproducible; an unknown recovery time stays unknown; a binary smoke test exercises the example. |
+| [Compare snapshots](https://github.com/dmitriy1ebedev/lane/issues/3) | Compare two saved observations to see which devices and service states changed. | Equal snapshots yield no changes; additions, removals and changed states are distinct; incomplete input cannot produce a clean bill of health. |
+| [First-run walkthrough](https://github.com/dmitriy1ebedev/lane/issues/2) | Go from building Lane to planning and comparing DNS records using sample files. | Every command is exercised by an existing or added smoke check; no hardware or credentials are required. **Good first contribution.** |
 
 ## Next — make modules easier to build and maintain
 
