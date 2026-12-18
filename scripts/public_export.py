@@ -1,75 +1,65 @@
 #!/usr/bin/env python3
-"""Create a clean public export tree (no git history) using .mcpshka/opencore.json.
-
-This copies only non-excluded, non-forbidden files and runs public_audit.py.
-"""
-from __future__ import annotations
-import argparse, json, os, shutil, subprocess, sys
+"""Export an audited allowlist from the standalone public Lane tree."""
+import argparse
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 
-SKIP_DIR = {'.git', '.build', 'out', 'bin', '__pycache__', '.pytest_cache', '.ruff_cache', '.superpowers'}
 
-def load_cfg(root: Path, config: str) -> dict:
-    p = root / config
-    return json.loads(p.read_text()) if p.exists() else {}
+POLICY = Path(".mcpshka/opencore.json")
 
-def excluded(rel: str, patterns: list[str]) -> bool:
-    from fnmatch import fnmatch
-    parts = rel.split('/')
-    for pat in patterns:
-        pat = pat.rstrip('/')
-        if fnmatch(rel, pat):
-            return True
-        for i in range(1, len(parts)+1):
-            prefix = '/'.join(parts[:i])
-            if fnmatch(prefix, pat):
-                return True
-    return False
+
+def export(src: Path, dst: Path) -> int:
+    if dst.exists() or dst.is_symlink() or dst.is_relative_to(src) or dst.parent.resolve().is_relative_to(src):
+        raise ValueError("destination must be new and outside the source tree")
+
+    policy = json.loads((src / POLICY).read_text())
+    allowlist = policy.get("export_files")
+    if not isinstance(allowlist, list) or not allowlist:
+        raise ValueError("a nonempty export_files allowlist is required")
+    if POLICY.as_posix() not in allowlist:
+        raise ValueError("export must include its audit policy")
+
+    with tempfile.TemporaryDirectory(prefix=".lane-export-", dir=dst.parent) as tmp:
+        stage = Path(tmp) / "tree"
+        stage.mkdir()
+        for entry in allowlist:
+            rel = Path(entry)
+            if rel.is_absolute() or ".." in rel.parts or ".git" in rel.parts:
+                raise ValueError("invalid export path")
+            source = src / rel
+            if source.resolve() != source or not source.is_file():
+                raise ValueError(f"export path must be a regular file without symlinks: {rel}")
+            target = stage / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+
+        audit = src / "scripts/public_audit.py"
+        result = subprocess.run(
+            [sys.executable, str(audit), str(stage), "--config", str(POLICY), "--max-findings", "0"],
+            check=False,
+        )
+        if result.returncode:
+            return result.returncode
+        stage.rename(dst)
+    return 0
+
 
 def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument('--src', default='.')
-    ap.add_argument('--dst', required=True)
-    ap.add_argument('--config', default='.mcpshka/opencore.json')
-    ap.add_argument('--force', action='store_true')
-    args = ap.parse_args()
-    src = Path(args.src).resolve()
-    dst = Path(args.dst).resolve()
-    if dst.exists():
-        if not args.force:
-            print(f'dst exists: {dst}', file=sys.stderr)
-            return 2
-        shutil.rmtree(dst)
-    cfg = load_cfg(src, args.config)
-    excludes = cfg.get('exclude', [])
-    copied = 0
-    for p in sorted(src.rglob('*')):
-        if not p.is_file() and not p.is_symlink():
-            continue
-        rel = p.relative_to(src).as_posix()
-        parts = Path(rel).parts
-        if any(part in SKIP_DIR for part in parts):
-            continue
-        if excluded(rel, excludes):
-            continue
-        # never export forbidden/sensitive names
-        base = p.name
-        if base in {'access.yaml','inventory.yaml','.env','id_rsa','id_ed25519'} or p.suffix in {'.pem','.key','.secret','.p12'}:
-            continue
-        if parts[:1] in (('secrets',),('certs',),('clients.d',),('logs',),('snapshots',),('private',)):
-            continue
-        if p.is_symlink():
-            continue
-        target = dst / rel
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(p, target)
-        copied += 1
-    # minimal publish metadata
-    (dst / '.export-source').write_text(f'source={src}\n')
-    print(f'copied={copied} dst={dst}')
-    audit = src / 'scripts/public_audit.py'
-    r = subprocess.run([sys.executable, str(audit), str(dst), '--config', args.config], text=True)
-    return r.returncode
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--src", default=".")
+    parser.add_argument("--dst", required=True)
+    args = parser.parse_args()
+    try:
+        dst = Path(args.dst)
+        return export(Path(args.src).resolve(), dst.parent.resolve() / dst.name)
+    except (OSError, ValueError, TypeError) as error:
+        print(f"export refused: {error}", file=sys.stderr)
+        return 2
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     raise SystemExit(main())

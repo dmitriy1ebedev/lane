@@ -22,3 +22,6 @@ driver must be named explicitly; the core will never assume one.
 
 Every published change must pass the audit. Private credentials, certificates,
 client profiles, site inventories and private addresses are never exported.
+The clean export copies only `export_files` from `.mcpshka/opencore.json`.
+Run `python3 scripts/public_export.py --dst /path/to/new/export` from this
+repository to verify and create an export without Git history.

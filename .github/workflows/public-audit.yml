@@ -18,3 +18,4 @@ jobs:
         with:
           python-version: '3.12'
       - run: python3 scripts/public_audit.py . --config .mcpshka/opencore.json
+      - run: python3 scripts/public_export.py --dst "$RUNNER_TEMP/lane-public-export"

@@ -154,7 +154,7 @@ def main() -> int:
                 counts[k] = counts.get(k, 0) + 1
             if len(findings) < args.max_findings:
                 findings.append(f)
-    report = {"ok": len(findings) == 0, "files_scanned": files, "counts": counts, "findings": findings}
+    report = {"ok": not counts, "files_scanned": files, "counts": counts, "findings": findings}
     if args.json:
         print(json.dumps(report, ensure_ascii=False, indent=2))
     else:
