@@ -17,8 +17,9 @@ The core has no default domains, no bypass lists and no address tables.
   and sorts by name, type and value, drops exact duplicates and returns a
   SHA-256 digest over the sorted records. A repeated or reordered compile of the
   same records yields the same digest.
-- A conflicting type, a conflicting TTL for the same record, a source error or a
-  cancelled context fails the whole plan; there is no partial or weakened view.
+- Records for the same name must have the same type and TTL. A CNAME name can
+  have only one target. Conflicts, source errors and cancellation fail the whole
+  plan.
 - An empty compiler reports `sources: none registered`; an empty source is
   listed in `Unavailable`. Neither is reported as an empty healthy result.
 - `ActualMutation` is always `false`. Applying records to a resolver is an

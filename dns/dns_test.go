@@ -196,3 +196,24 @@ func TestCompileEmptySourceReportsUnavailable(t *testing.T) {
 		t.Fatalf("plan = %+v", plan)
 	}
 }
+
+func TestCompileValidatesRecordSetsAcrossSources(t *testing.T) {
+	ctx := context.Background()
+	a := docA("example.test", "192.0.2.10", 60)
+	b := docA("EXAMPLE.TEST.", "192.0.2.11", 60)
+	plan, err := New(source(a), source(b)).Compile(ctx)
+	if err != nil || len(plan.Records) != 2 {
+		t.Fatalf("valid A set: %+v, %v", plan, err)
+	}
+
+	b.TTL = 120
+	if _, err := New(source(a), source(b)).Compile(ctx); err == nil || !strings.Contains(err.Error(), "conflicting ttl") {
+		t.Fatalf("mixed TTLs: %v", err)
+	}
+
+	alias := docCNAME("alias.example.test", "example.test", 60)
+	other := docCNAME("ALIAS.EXAMPLE.TEST.", "other.example.test", 60)
+	if _, err := New(source(alias), source(other)).Compile(ctx); err == nil || !strings.Contains(err.Error(), "conflicting CNAME targets") {
+		t.Fatalf("multiple CNAME targets: %v", err)
+	}
+}

@@ -156,8 +156,8 @@ func (c *Compiler) Compile(ctx context.Context) (Plan, error) {
 		plan.Unavailable = append(plan.Unavailable, "sources: none registered")
 		return plan, nil
 	}
-	types := map[string]Type{}
-	ttls := map[string]int{}
+	firstByName := map[string]Record{}
+	seen := map[Record]bool{}
 	for i, source := range c.sources {
 		if err := ctx.Err(); err != nil {
 			return Plan{}, err
@@ -175,18 +175,23 @@ func (c *Compiler) Compile(ctx context.Context) (Plan, error) {
 			if err := record.Validate(); err != nil {
 				return Plan{}, fmt.Errorf("dns: source %d: %w", i, err)
 			}
-			if prev, ok := types[record.Name]; ok && prev != record.Type {
-				return Plan{}, fmt.Errorf("dns: conflicting record types for %q", record.Name)
-			}
-			types[record.Name] = record.Type
-			key := string(record.Type) + "|" + record.Name + "|" + record.Value
-			if prev, ok := ttls[key]; ok {
-				if prev != record.TTL {
+			if first, ok := firstByName[record.Name]; ok {
+				if first.Type != record.Type {
+					return Plan{}, fmt.Errorf("dns: conflicting record types for %q", record.Name)
+				}
+				if first.TTL != record.TTL {
 					return Plan{}, fmt.Errorf("dns: conflicting ttl for %q", record.Name)
 				}
+				if record.Type == TypeCNAME && first.Value != record.Value {
+					return Plan{}, fmt.Errorf("dns: conflicting CNAME targets for %q", record.Name)
+				}
+			} else {
+				firstByName[record.Name] = record
+			}
+			if seen[record] {
 				continue
 			}
-			ttls[key] = record.TTL
+			seen[record] = true
 			plan.Records = append(plan.Records, record)
 		}
 	}
