@@ -27,6 +27,7 @@ driver must be named explicitly; the core will never assume one.
 - `releasegc/` — fail-closed cleanup of unused release generations.
 - `hostload/` — host pressure from caller-supplied proc/cgroup roots.
 - `hostread/` — read-only Linux IPv4 route and DNS snapshots and drift reports.
+- `dns/` — [deterministic DNS record compiler](docs/DNS.md) over caller-supplied sources.
 - `incidents/` — outage summaries from supplied event logs and release records.
 - `transaction/` — guarded mutation primitives: plans, replay, journal,
   preflight, rollback and reconciliation.
@@ -36,6 +37,7 @@ driver must be named explicitly; the core will never assume one.
 - `docs/HEALTH.md` — what the health-check contract guarantees.
 - `docs/GUEST.md` — what guest access includes and what stays outside the core.
 - `docs/STATUS.md` — what a read-only status snapshot guarantees.
+- `docs/DNS.md` — what the neutral DNS record compiler guarantees.
 - `docs/RELEASES.md` — release metadata and rollback assessment rules.
 - `docs/MODULES.md` — how private drivers and overlays attach to the core.
 - `docs/MODULE_AUTHOR_GUIDE.md` — small example and publication checks for module authors.

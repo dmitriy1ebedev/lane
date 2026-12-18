@@ -1,0 +1,211 @@
+// Package dns holds the neutral DNS record compiler. It never starts a
+// resolver, chooses upstreams or applies zone files: callers supply sources and
+// a renderer. The core has no default domains and no bypass lists.
+package dns
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/netip"
+	"sort"
+	"strings"
+)
+
+// Type is the small set of record kinds the neutral compiler understands.
+type Type string
+
+const (
+	TypeA     Type = "A"
+	TypeCNAME Type = "CNAME"
+)
+
+// Record is one caller-owned DNS record. Values contain no secrets.
+type Record struct {
+	Name  string `json:"name"`
+	Type  Type   `json:"type"`
+	Value string `json:"value"`
+	TTL   int    `json:"ttl"`
+}
+
+func normalizeName(s string) string {
+	return strings.TrimSuffix(strings.ToLower(strings.TrimSpace(s)), ".")
+}
+
+func validName(s string) bool {
+	if s == "" || len(s) > 253 {
+		return false
+	}
+	for _, label := range strings.Split(s, ".") {
+		if len(label) < 1 || len(label) > 63 {
+			return false
+		}
+		if label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for i := 0; i < len(label); i++ {
+			c := label[i]
+			if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' {
+				continue
+			}
+			return false
+		}
+	}
+	return true
+}
+
+// Normalize returns a comparable copy. It does not mutate the caller's record.
+func (r Record) Normalize() Record {
+	r.Name = normalizeName(r.Name)
+	if r.Type == TypeCNAME {
+		r.Value = normalizeName(r.Value)
+	} else {
+		r.Value = strings.TrimSpace(r.Value)
+	}
+	return r
+}
+
+// Validate rejects malformed names, values, TTLs and unsupported record kinds.
+func (r Record) Validate() error {
+	if !validName(r.Name) {
+		return fmt.Errorf("dns: invalid record name %q", r.Name)
+	}
+	switch r.Type {
+	case TypeA:
+		addr, err := netip.ParseAddr(r.Value)
+		if err != nil || !addr.Is4() || addr.IsUnspecified() {
+			return fmt.Errorf("dns: invalid A value %q", r.Value)
+		}
+	case TypeCNAME:
+		if !validName(r.Value) {
+			return fmt.Errorf("dns: invalid CNAME value %q", r.Value)
+		}
+	default:
+		return fmt.Errorf("dns: unsupported record type %q", r.Type)
+	}
+	if r.TTL < 1 || r.TTL > 86400 {
+		return errors.New("dns: ttl out of range")
+	}
+	return nil
+}
+
+// Source supplies records from a caller-owned registry. The core never reads
+// files, network locations or provider APIs by itself.
+type Source interface {
+	Records(ctx context.Context) ([]Record, error)
+}
+
+// SourceFunc adapts a function to Source.
+type SourceFunc func(ctx context.Context) ([]Record, error)
+
+// Records implements Source.
+func (f SourceFunc) Records(ctx context.Context) ([]Record, error) { return f(ctx) }
+
+// Plan is a deterministic, read-only view of all supplied records.
+type Plan struct {
+	Records        []Record `json:"records"`
+	Digest         string   `json:"digest"`
+	Unavailable    []string `json:"unavailable,omitempty"`
+	ActualMutation bool     `json:"actual_mutation"`
+}
+
+// Compiler merges explicit sources without applying the result.
+type Compiler struct {
+	sources []Source
+}
+
+// New keeps only non-nil sources. An empty compiler reports unavailable; it
+// never invents a default source.
+func New(sources ...Source) *Compiler {
+	c := &Compiler{}
+	for _, s := range sources {
+		if s != nil {
+			c.sources = append(c.sources, s)
+		}
+	}
+	return c
+}
+
+func uniqueSorted(items []string) []string {
+	seen := map[string]bool{}
+	out := []string{}
+	for _, item := range items {
+		item = strings.TrimSpace(item)
+		if item == "" || seen[item] {
+			continue
+		}
+		seen[item] = true
+		out = append(out, item)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Compile validates and sorts all records and returns their SHA-256 digest.
+// An empty source set is reported in Unavailable; a source error, invalid
+// record or conflict fails the whole plan. No zone file is written.
+func (c *Compiler) Compile(ctx context.Context) (Plan, error) {
+	if ctx == nil {
+		return Plan{}, errors.New("dns: nil context")
+	}
+	plan := Plan{Records: []Record{}, Unavailable: []string{}, ActualMutation: false}
+	if len(c.sources) == 0 {
+		plan.Unavailable = append(plan.Unavailable, "sources: none registered")
+		return plan, nil
+	}
+	types := map[string]Type{}
+	ttls := map[string]int{}
+	for i, source := range c.sources {
+		if err := ctx.Err(); err != nil {
+			return Plan{}, err
+		}
+		records, err := source.Records(ctx)
+		if err != nil {
+			return Plan{}, fmt.Errorf("dns: source %d: %w", i, err)
+		}
+		if len(records) == 0 {
+			plan.Unavailable = append(plan.Unavailable, fmt.Sprintf("source %d: no records", i))
+			continue
+		}
+		for _, record := range records {
+			record = record.Normalize()
+			if err := record.Validate(); err != nil {
+				return Plan{}, fmt.Errorf("dns: source %d: %w", i, err)
+			}
+			if prev, ok := types[record.Name]; ok && prev != record.Type {
+				return Plan{}, fmt.Errorf("dns: conflicting record types for %q", record.Name)
+			}
+			types[record.Name] = record.Type
+			key := string(record.Type) + "|" + record.Name + "|" + record.Value
+			if prev, ok := ttls[key]; ok {
+				if prev != record.TTL {
+					return Plan{}, fmt.Errorf("dns: conflicting ttl for %q", record.Name)
+				}
+				continue
+			}
+			ttls[key] = record.TTL
+			plan.Records = append(plan.Records, record)
+		}
+	}
+	sort.Slice(plan.Records, func(i, j int) bool {
+		a, b := plan.Records[i], plan.Records[j]
+		if a.Name != b.Name {
+			return a.Name < b.Name
+		}
+		if a.Type != b.Type {
+			return a.Type < b.Type
+		}
+		return a.Value < b.Value
+	})
+	data, err := json.Marshal(plan.Records)
+	if err != nil {
+		return Plan{}, err
+	}
+	sum := sha256.Sum256(data)
+	plan.Digest = hex.EncodeToString(sum[:])
+	plan.Unavailable = uniqueSorted(plan.Unavailable)
+	return plan, nil
+}
