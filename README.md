@@ -18,6 +18,7 @@ driver must be named explicitly; the core will never assume one.
 - `health/` — [caller-driven checks](docs/HEALTH.md) for ordinary self-hosted services.
 - `guest/` — [guest access contracts](docs/GUEST.md) with explicit zones, switches and usage.
 - `status/` — [read-only status snapshots](docs/STATUS.md) composing inventory, health and host views.
+- `releases/` — [release metadata and rollback assessment](docs/RELEASES.md).
 - `module/` — neutral registry for private drivers and other modules.
 - `migrationgate/` — phase gates over supplied evidence, rollback and baseline.
 - `routerbaseline/` — driver-neutral facts, capabilities, management and snapshots.
@@ -33,6 +34,7 @@ driver must be named explicitly; the core will never assume one.
 - `docs/HEALTH.md` — what the health-check contract guarantees.
 - `docs/GUEST.md` — what guest access includes and what stays outside the core.
 - `docs/STATUS.md` — what a read-only status snapshot guarantees.
+- `docs/RELEASES.md` — release metadata and rollback assessment rules.
 - `docs/MODULES.md` — how private drivers and overlays attach to the core.
 - `docs/ROADMAP.md` — public, sanitized roadmap for the core.
 - `CONTRIBUTING.md` — fork/branch/PR workflow and local checks.

@@ -39,6 +39,7 @@ proofs are tracked outside this repository.
   (`status/`).
 - Guest access contracts with explicit zones, switches and caller-supplied
   accounting (`guest/`).
+- Release metadata and rollback-ticket assessment (`releases/`).
 - CI and audit on both `push` and `pull_request`, with SHA-256 checkout support.
 
 ## In progress
@@ -47,7 +48,6 @@ proofs are tracked outside this repository.
 
 ## Planned — public
 
-- Release metadata and rollback-ticket API integration.
 - Module author guide with small, audited examples.
 
 ## Explicitly outside public scope
