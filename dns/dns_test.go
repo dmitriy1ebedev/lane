@@ -254,3 +254,39 @@ func TestCompileDualStackRecords(t *testing.T) {
 		}
 	}
 }
+
+func TestDiffCompiledPlans(t *testing.T) {
+	ctx := context.Background()
+	a := docA("a.example.test", "192.0.2.10", 60)
+	b := docA("b.example.test", "192.0.2.11", 60)
+	newA := a
+	newA.TTL = 120
+	before, err := New(source(a, b)).Compile(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := New(source(b, newA)).Compile(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	delta, err := Diff(before, after)
+	if err != nil || len(delta.Added) != 1 || delta.Added[0] != newA ||
+		len(delta.Removed) != 1 || delta.Removed[0] != a {
+		t.Fatalf("Diff = %+v, %v", delta, err)
+	}
+	delta, err = Diff(after, after)
+	if err != nil || len(delta.Added) != 0 || len(delta.Removed) != 0 {
+		t.Fatalf("unchanged Diff = %+v, %v", delta, err)
+	}
+
+	incomplete, err := New(source(b), source()).Compile(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Diff(before, incomplete); err == nil {
+		t.Fatal("incomplete observations must not imply deletions")
+	}
+	if _, err := Diff(Plan{}, after); err == nil {
+		t.Fatal("uncompiled plan accepted")
+	}
+}

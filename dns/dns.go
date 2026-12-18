@@ -211,16 +211,7 @@ func (c *Compiler) Compile(ctx context.Context) (Plan, error) {
 			plan.Records = append(plan.Records, record)
 		}
 	}
-	sort.Slice(plan.Records, func(i, j int) bool {
-		a, b := plan.Records[i], plan.Records[j]
-		if a.Name != b.Name {
-			return a.Name < b.Name
-		}
-		if a.Type != b.Type {
-			return a.Type < b.Type
-		}
-		return a.Value < b.Value
-	})
+	sortRecords(plan.Records)
 	if err := validateAliases(plan.Records, firstByName); err != nil {
 		return Plan{}, err
 	}
@@ -256,4 +247,54 @@ func validateAliases(records []Record, firstByName map[string]Record) error {
 		}
 	}
 	return nil
+}
+
+func sortRecords(records []Record) {
+	sort.Slice(records, func(i, j int) bool {
+		a, b := records[i], records[j]
+		if a.Name != b.Name {
+			return a.Name < b.Name
+		}
+		if a.Type != b.Type {
+			return a.Type < b.Type
+		}
+		if a.Value != b.Value {
+			return a.Value < b.Value
+		}
+		return a.TTL < b.TTL
+	})
+}
+
+// Delta describes record changes between two complete compiled plans.
+type Delta struct {
+	Added   []Record `json:"added"`
+	Removed []Record `json:"removed"`
+}
+
+// Diff compares complete compiled plans without applying or modifying either.
+// A TTL change is represented as removal of the old record and addition of the new.
+func Diff(before, after Plan) (Delta, error) {
+	if before.Digest == "" || after.Digest == "" || len(before.Unavailable) != 0 || len(after.Unavailable) != 0 {
+		return Delta{}, errors.New("dns: diff requires two complete compiled plans")
+	}
+	return Delta{
+		Added:   recordsMissingFrom(after.Records, before.Records),
+		Removed: recordsMissingFrom(before.Records, after.Records),
+	}, nil
+}
+
+func recordsMissingFrom(records, other []Record) []Record {
+	seen := make(map[Record]bool, len(other))
+	for _, record := range other {
+		seen[record] = true
+	}
+	missing := []Record{}
+	for _, record := range records {
+		if !seen[record] {
+			missing = append(missing, record)
+			seen[record] = true
+		}
+	}
+	sortRecords(missing)
+	return missing
 }

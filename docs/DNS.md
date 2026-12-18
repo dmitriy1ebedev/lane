@@ -26,3 +26,10 @@ The core has no default domains, no bypass lists and no address tables.
   listed in `Unavailable`. Neither is reported as an empty healthy result.
 - `ActualMutation` is always `false`. Applying records to a resolver is an
   overlay concern; fixtures use documentation names and addresses only.
+
+## Comparing plans
+
+`Diff(before, after)` returns sorted added and removed records. A TTL change
+appears in both lists. Both plans must come from successful, complete compiles:
+an unavailable source might hide records and must not be interpreted as a
+deletion. Comparing plans performs no DNS operations.
