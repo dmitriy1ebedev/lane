@@ -15,6 +15,7 @@ driver must be named explicitly; the core will never assume one.
 - `module/` — neutral registry for private drivers and other modules.
 - `migrationgate/` — phase gates over supplied evidence, rollback and baseline.
 - `routerbaseline/` — driver-neutral facts, capabilities, management and snapshots.
+- `releasegc/` — fail-closed cleanup of unused release generations.
 - `hostload/` — host pressure from caller-supplied proc/cgroup roots.
 - `hostread/` — read-only Linux IPv4 route and DNS snapshots and drift reports.
 - `incidents/` — outage summaries from supplied event logs and release records.
@@ -24,6 +25,7 @@ driver must be named explicitly; the core will never assume one.
   partial writes on Linux and macOS. The caller chooses the storage path.
 - `docs/ARCHITECTURE.md` — core/private split and audit rule.
 - `docs/MODULES.md` — how private drivers and overlays attach to the core.
+- `docs/RELEASE_GC.md` — what release generation cleanup protects.
 - `docs/TRANSACTIONS.md` — what the transaction primitives guarantee.
 - `scripts/public_audit.py` — secret and owner-identifier audit.
 - `scripts/public_export.py` — clean tree export without git history.
