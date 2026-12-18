@@ -1,0 +1,29 @@
+# Guest access contracts
+
+`guest/` is the public, driver-neutral model for giving a self-hosted service
+access through a gateway. It contains no IP lists, no DPI engine, no bypass
+policy and no network calls.
+
+## What the core decides
+
+- A guest has a stable name, an explicit enable switch and a positive daily
+  limit. The opaque `Machine` field is caller-owned and is never parsed.
+- Destinations arrive as a `Zone`: `public`, `private` or `local`. The caller
+  classifies them; the core has no address table.
+- The zero-value `Policy` allows only `public`. `private` and `local` must be
+  explicitly enabled by the caller.
+- `Authorize` fails closed on an unknown guest, a disabled guest, a denied
+  zone, a store error, an invalid request or a cancelled context. A daily
+  quota overrun is a denial, not a weaker success.
+- `Account` records bytes into a caller-supplied day bucket. It does not infer
+  that a network attempt happened; overlays decide when to call it.
+
+## What the core does not do
+
+- No LAN, tailnet, loopback or private-address table.
+- No circumvention, DPI bypass, domain policy or fake-TLS logic.
+- No firewall, proxy, tunnel, DHCP or router mutation.
+- No clock or timezone: `Day` is an opaque bucket key supplied by the caller.
+
+`Memory` and `UsageMemory` are empty process-local stores for tests and small
+overlays. Real overlays provide durable stores and a destination classifier.

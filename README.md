@@ -16,6 +16,7 @@ driver must be named explicitly; the core will never assume one.
 - `router/` — driver-neutral router adapter, config and registry.
 - `inventory/` — [device and profile contracts](docs/INVENTORY.md) with read-only router snapshots.
 - `health/` — [caller-driven checks](docs/HEALTH.md) for ordinary self-hosted services.
+- `guest/` — [guest access contracts](docs/GUEST.md) with explicit zones, switches and usage.
 - `status/` — [read-only status snapshots](docs/STATUS.md) composing inventory, health and host views.
 - `module/` — neutral registry for private drivers and other modules.
 - `migrationgate/` — phase gates over supplied evidence, rollback and baseline.
@@ -30,6 +31,7 @@ driver must be named explicitly; the core will never assume one.
   partial writes on Linux and macOS. The caller chooses the storage path.
 - `docs/ARCHITECTURE.md` — core/private split and audit rule.
 - `docs/HEALTH.md` — what the health-check contract guarantees.
+- `docs/GUEST.md` — what guest access includes and what stays outside the core.
 - `docs/STATUS.md` — what a read-only status snapshot guarantees.
 - `docs/MODULES.md` — how private drivers and overlays attach to the core.
 - `docs/ROADMAP.md` — public, sanitized roadmap for the core.

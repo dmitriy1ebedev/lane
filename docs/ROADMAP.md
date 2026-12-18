@@ -37,6 +37,8 @@ proofs are tracked outside this repository.
 - Caller-driven health-check contracts with synthetic probe tests (`health/`).
 - Read-only status snapshots composing inventory, health and host views
   (`status/`).
+- Guest access contracts with explicit zones, switches and caller-supplied
+  accounting (`guest/`).
 - CI and audit on both `push` and `pull_request`, with SHA-256 checkout support.
 
 ## In progress
@@ -45,7 +47,6 @@ proofs are tracked outside this repository.
 
 ## Planned — public
 
-- Guest access contracts: isolation, accounting and limits without DPI bypass.
 - Release metadata and rollback-ticket API integration.
 - Module author guide with small, audited examples.
 
