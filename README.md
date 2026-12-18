@@ -15,6 +15,7 @@ driver must be named explicitly; the core will never assume one.
 - `cmd/lane/` — minimal binary; overlays register drivers, modules and commands.
 - `router/` — driver-neutral router adapter, config and registry.
 - `inventory/` — [device and profile contracts](docs/INVENTORY.md) with read-only router snapshots.
+- `health/` — [caller-driven checks](docs/HEALTH.md) for ordinary self-hosted services.
 - `module/` — neutral registry for private drivers and other modules.
 - `migrationgate/` — phase gates over supplied evidence, rollback and baseline.
 - `routerbaseline/` — driver-neutral facts, capabilities, management and snapshots.
@@ -27,6 +28,7 @@ driver must be named explicitly; the core will never assume one.
 - `journal/` — durable JSON Lines storage with rotation and recovery of
   partial writes on Linux and macOS. The caller chooses the storage path.
 - `docs/ARCHITECTURE.md` — core/private split and audit rule.
+- `docs/HEALTH.md` — what the health-check contract guarantees.
 - `docs/MODULES.md` — how private drivers and overlays attach to the core.
 - `docs/ROADMAP.md` — public, sanitized roadmap for the core.
 - `CONTRIBUTING.md` — fork/branch/PR workflow and local checks.

@@ -34,16 +34,17 @@ proofs are tracked outside this repository.
   results (`core/`, `cmd/lane/`).
 - Secret/identifier audit and clean export scripts.
 - Device and profile contracts with read-only inventory snapshots and fake adapter tests.
+- Caller-driven health-check contracts with synthetic probe tests (`health/`).
 - CI and audit on both `push` and `pull_request`, with SHA-256 checkout support.
 
 ## In progress
 
-- Surface-by-surface porting of neutral features.
+- Read-only status API composing inventory, host and health summaries with
+  explicit unavailable results.
 
 ## Planned — public
 
 - Guest access contracts: isolation, accounting and limits without DPI bypass.
-- Generic service health-check contracts for ordinary self-hosted services.
 - Read-only status API with explicit unavailable/no-mutation results.
 - Release metadata and rollback-ticket API integration.
 - Module author guide with small, audited examples.
