@@ -376,3 +376,34 @@ func TestDNSCLIWorkflow(t *testing.T) {
 		}
 	}
 }
+
+func TestIncidentTimelineCLI(t *testing.T) {
+	c, err := New("", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "observations.json")
+	run := func(input string, wantCode int) string {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(input), 0600); err != nil {
+			t.Fatal(err)
+		}
+		var stdout, stderr bytes.Buffer
+		if code := c.Run(context.Background(), []string{"incidents", "timeline", file}, &stdout, &stderr); code != wantCode {
+			t.Fatalf("exit %d, want %d: stdout=%s stderr=%s", code, wantCode, &stdout, &stderr)
+		}
+		return stdout.String()
+	}
+	first := `{"kind":"service","start":"2026-01-01T10:00:00Z","cause":"health check failed"}`
+	second := `{"kind":"service","start":"2026-01-01T11:00:00Z","recovered_at":"2026-01-01T12:00:00Z"}`
+	out := run("["+second+","+first+"]", 0)
+	if out != run("["+first+","+second+"]", 0) || !strings.Contains(out, `"recovered_at":null`) ||
+		strings.Index(out, "10:00:00Z") >= strings.Index(out, "11:00:00Z") {
+		t.Fatalf("unexpected timeline: %s", out)
+	}
+	if out := run("[]", 0); !strings.Contains(out, `"timeline":[]`) {
+		t.Fatalf("unexpected empty timeline: %s", out)
+	}
+	run(`[{"kind":"service","start":"2026-01-01T12:00:00Z","recovered_at":"2026-01-01T11:00:00Z"}]`, 1)
+	run(`[{"kind":"service"}]`, 1)
+}

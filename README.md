@@ -47,6 +47,27 @@ driver must be named explicitly; the core will never assume one.
 - `scripts/public_audit.py` — secret and owner-identifier audit.
 - `scripts/public_export.py` — clean tree export without git history.
 
+## Offline incident timeline
+
+Build the public binary and give it a JSON array of saved observations:
+
+```sh
+go build -o lane ./cmd/lane
+cat > observations.json <<'EOF'
+[
+  {"kind":"service","start":"2026-01-01T10:00:00Z","cause":"health check failed"},
+  {"kind":"service","start":"2026-01-01T11:00:00Z","recovered_at":"2026-01-01T11:10:00Z"}
+]
+EOF
+./lane incidents timeline observations.json
+```
+
+The command returns a JSON timeline ordered by start time. A missing recovery
+is returned as `"recovered_at":null`; time passing does not imply recovery.
+`cause` is optional context from the observation. The input must be a regular
+file of at most 1 MiB. Malformed input, missing required fields, or recovery
+before start returns a JSON error and a nonzero exit status.
+
 ## Policy
 
 Every published change must pass the audit. Private credentials, certificates,

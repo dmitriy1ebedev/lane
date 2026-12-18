@@ -4,9 +4,11 @@ package incidents
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -171,4 +173,55 @@ func Summary(all []Incident) map[string]any {
 		last = last[:10]
 	}
 	return map[string]any{"count": len(all), "minutes": float64(int(minutes*10+0.5)) / 10, "by_kind": kinds, "latest": last}
+}
+
+// TimelineEntry describes an observed incident in a saved timeline. A nil
+// recovery timestamp means the input contains no recovery observation.
+type TimelineEntry struct {
+	Kind      string     `json:"kind"`
+	Start     time.Time  `json:"start"`
+	Recovered *time.Time `json:"recovered_at"`
+	Cause     string     `json:"cause,omitempty"`
+}
+
+// Timeline validates, normalizes and orders saved observations without
+// inferring recovery or causality from temporal proximity.
+func Timeline(entries []TimelineEntry) ([]TimelineEntry, error) {
+	out := make([]TimelineEntry, 0, len(entries))
+	for i, entry := range entries {
+		if strings.TrimSpace(entry.Kind) == "" || entry.Start.IsZero() {
+			return nil, fmt.Errorf("incidents: entry %d requires kind and start", i+1)
+		}
+		entry.Start = entry.Start.UTC()
+		if entry.Recovered != nil {
+			recovered := entry.Recovered.UTC()
+			if recovered.IsZero() || recovered.Before(entry.Start) {
+				return nil, fmt.Errorf("incidents: entry %d has invalid recovery time", i+1)
+			}
+			entry.Recovered = &recovered
+		}
+		out = append(out, entry)
+	}
+	slices.SortFunc(out, func(a, b TimelineEntry) int {
+		if order := a.Start.Compare(b.Start); order != 0 {
+			return order
+		}
+		if order := strings.Compare(a.Kind, b.Kind); order != 0 {
+			return order
+		}
+		if order := strings.Compare(a.Cause, b.Cause); order != 0 {
+			return order
+		}
+		switch {
+		case a.Recovered == nil && b.Recovered == nil:
+			return 0
+		case a.Recovered == nil:
+			return -1
+		case b.Recovered == nil:
+			return 1
+		default:
+			return a.Recovered.Compare(*b.Recovered)
+		}
+	})
+	return out, nil
 }

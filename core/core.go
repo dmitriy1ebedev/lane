@@ -16,6 +16,7 @@ import (
 
 	"github.com/dmitriy1ebedev/lane/dns"
 	"github.com/dmitriy1ebedev/lane/guest"
+	"github.com/dmitriy1ebedev/lane/incidents"
 	"github.com/dmitriy1ebedev/lane/module"
 	"github.com/dmitriy1ebedev/lane/router"
 	"github.com/dmitriy1ebedev/lane/status"
@@ -216,6 +217,8 @@ func (c *Core) Run(ctx context.Context, args []string, stdout, stderr io.Writer)
 		return writeJSON(stdout, stderr, c.Status())
 	case "snapshot":
 		return c.runSnapshot(ctx, stdout, stderr)
+	case "incidents":
+		return runIncidentTimeline(ctx, args[1:], stdout, stderr)
 	case "dns":
 		return runDNS(ctx, args[1:], stdout, stderr)
 	case "guest":
@@ -312,6 +315,7 @@ func (c *Core) usage(out io.Writer) {
 	fmt.Fprintln(out, "  snapshot  read status snapshot (requires a status service)")
 	fmt.Fprintln(out, "  guest     guest snapshot and authorization (requires a guest service)")
 	fmt.Fprintln(out, "  dns       compile or compare DNS record files")
+	fmt.Fprintln(out, "  incidents order saved incident observations")
 	fmt.Fprintln(out, "  help      show this help")
 }
 
@@ -365,13 +369,13 @@ func compileDNSFiles(ctx context.Context, paths []string) (dns.Plan, error) {
 	sources := make([]dns.Source, 0, len(paths))
 	for _, path := range paths {
 		sources = append(sources, dns.SourceFunc(func(ctx context.Context) ([]dns.Record, error) {
-			return readDNSFile(ctx, path)
+			return readJSONArray[dns.Record](ctx, path, "dns")
 		}))
 	}
 	return dns.New(sources...).Compile(ctx)
 }
 
-func readDNSFile(ctx context.Context, path string) ([]dns.Record, error) {
+func readJSONArray[T any](ctx context.Context, path, feature string) ([]T, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -380,7 +384,7 @@ func readDNSFile(ctx context.Context, path string) ([]dns.Record, error) {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("dns: %q must be a regular file", path)
+		return nil, fmt.Errorf("%s: %q must be a regular file", feature, path)
 	}
 	file, err := os.Open(path)
 	if err != nil {
@@ -391,22 +395,41 @@ func readDNSFile(ctx context.Context, path string) ([]dns.Record, error) {
 	const maxBytes = 1 << 20
 	data, err := io.ReadAll(io.LimitReader(file, maxBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("dns: read %q: %w", path, err)
+		return nil, fmt.Errorf("%s: read %q: %w", feature, path, err)
 	}
 	if len(data) > maxBytes {
-		return nil, fmt.Errorf("dns: %q exceeds the 1 MiB input limit", path)
+		return nil, fmt.Errorf("%s: %q exceeds the 1 MiB input limit", feature, path)
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
-	var records []dns.Record
+	var records []T
 	if err := decoder.Decode(&records); err != nil {
-		return nil, fmt.Errorf("dns: decode %q: %w", path, err)
+		return nil, fmt.Errorf("%s: decode %q: %w", feature, path, err)
 	}
 	if records == nil {
-		return nil, fmt.Errorf("dns: %q must contain a JSON array", path)
+		return nil, fmt.Errorf("%s: %q must contain a JSON array", feature, path)
 	}
 	if err := decoder.Decode(new(json.RawMessage)); err != io.EOF {
-		return nil, fmt.Errorf("dns: extra data after the array in %q", path)
+		return nil, fmt.Errorf("%s: extra data after the array in %q", feature, path)
 	}
 	return records, nil
+}
+
+func runIncidentTimeline(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) != 2 || args[0] != "timeline" {
+		fmt.Fprintln(stderr, "usage: lane incidents timeline <observations.json>")
+		return 2
+	}
+	entries, err := readJSONArray[incidents.TimelineEntry](ctx, args[1], "incidents")
+	if err != nil {
+		return writeCommandError(stdout, stderr, err)
+	}
+	timeline, err := incidents.Timeline(entries)
+	if err != nil {
+		return writeCommandError(stdout, stderr, err)
+	}
+	if err := ctx.Err(); err != nil {
+		return writeCommandError(stdout, stderr, err)
+	}
+	return writeJSON(stdout, stderr, map[string]any{"ok": true, "timeline": timeline})
 }
