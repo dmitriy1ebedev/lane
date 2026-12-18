@@ -12,6 +12,7 @@ driver must be named explicitly; the core will never assume one.
 ## Layout
 
 - `router/` — driver-neutral router adapter, config and registry.
+- `module/` — neutral registry for private drivers and other modules.
 - `docs/ARCHITECTURE.md` — core/private split and audit rule.
 - `docs/MODULES.md` — how private drivers and overlays attach to the core.
 - `scripts/public_audit.py` — secret and owner-identifier audit.
