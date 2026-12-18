@@ -27,3 +27,12 @@ policy and no network calls.
 
 `Memory` and `UsageMemory` are empty process-local stores for tests and small
 overlays. Real overlays provide durable stores and a destination classifier.
+
+## CLI
+
+`lane-core guest snapshot` and `lane-core guest authorize <name> <zone>
+<bytes> <day>` expose the contracts. An overlay must first attach a service with
+`core.SetGuestService`; without it the commands return code 2 and an explicit
+unavailable item. An authorization denial is a normal `decision` with exit code
+0; only invalid input or a source error is an error. Neither command mutates
+network state.

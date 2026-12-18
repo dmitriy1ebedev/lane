@@ -8,8 +8,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/dmitriy1ebedev/lane/guest"
+	"github.com/dmitriy1ebedev/lane/health"
+	"github.com/dmitriy1ebedev/lane/inventory"
 	"github.com/dmitriy1ebedev/lane/module"
 	"github.com/dmitriy1ebedev/lane/router"
+	"github.com/dmitriy1ebedev/lane/status"
 )
 
 type exampleModule struct{}
@@ -90,7 +94,11 @@ func TestRegistrationIsExplicit(t *testing.T) {
 	if len(st.RouterDrivers) != 1 || st.RouterDrivers[0] != "example-driver" {
 		t.Fatalf("drivers = %+v", st.RouterDrivers)
 	}
-	if len(st.Unavailable) != 0 {
+	features := map[string]bool{}
+	for _, u := range st.Unavailable {
+		features[u.Feature] = true
+	}
+	if len(st.Unavailable) != 2 || !features["status_snapshot"] || !features["guest"] {
 		t.Fatalf("unavailable = %+v", st.Unavailable)
 	}
 }
@@ -171,5 +179,156 @@ func TestRunRefusesNilWriters(t *testing.T) {
 	c := testCore(t)
 	if code := c.Run(context.Background(), []string{"version"}, nil, io.Discard); code != 2 {
 		t.Fatalf("code = %d", code)
+	}
+}
+
+func TestSnapshotCommandReportsUnavailableWithoutService(t *testing.T) {
+	c := testCore(t)
+	var out, errOut bytes.Buffer
+	if code := c.Run(context.Background(), []string{"snapshot"}, &out, &errOut); code != 2 {
+		t.Fatalf("code = %d, stderr = %q", code, errOut.String())
+	}
+	var value map[string]any
+	if err := json.Unmarshal(out.Bytes(), &value); err != nil {
+		t.Fatalf("json: %v: %s", err, out.String())
+	}
+	if value["ok"] != false {
+		t.Fatalf("ok = %v", value["ok"])
+	}
+	items, ok := value["unavailable"].([]any)
+	if !ok || len(items) != 1 {
+		t.Fatalf("unavailable = %v", value["unavailable"])
+	}
+	item, ok := items[0].(map[string]any)
+	if !ok || item["feature"] != "status_snapshot" {
+		t.Fatalf("item = %v", items[0])
+	}
+}
+
+func TestSnapshotCommandComposesReadOnlyViews(t *testing.T) {
+	c := testCore(t)
+	inv, err := inventory.NewService(inventory.NewMemory(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hl := health.New(func(context.Context, health.Endpoint) (health.Result, error) {
+		return health.Result{OK: true}, nil
+	})
+	svc, err := status.New("test", inv, hl, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetStatusService(svc); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetStatusService(nil); err == nil {
+		t.Fatal("nil status service was accepted")
+	}
+
+	var out, errOut bytes.Buffer
+	if code := c.Run(context.Background(), []string{"snapshot"}, &out, &errOut); code != 0 {
+		t.Fatalf("code = %d, stderr = %q", code, errOut.String())
+	}
+	var value struct {
+		OK       bool            `json:"ok"`
+		Snapshot status.Snapshot `json:"snapshot"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &value); err != nil {
+		t.Fatalf("json: %v: %s", err, out.String())
+	}
+	if !value.OK || value.Snapshot.ActualMutation {
+		t.Fatalf("response = %+v", value)
+	}
+	joined := strings.Join(value.Snapshot.Unavailable, ",")
+	for _, want := range []string{"router: no driver specified", "endpoints: none registered", "host: no source"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("unavailable = %q, want %q", joined, want)
+		}
+	}
+}
+
+func TestGuestCommandReportsUnavailableWithoutService(t *testing.T) {
+	c := testCore(t)
+	var out, errOut bytes.Buffer
+	if code := c.Run(context.Background(), []string{"guest", "snapshot"}, &out, &errOut); code != 2 {
+		t.Fatalf("code = %d, stderr = %q", code, errOut.String())
+	}
+	if !strings.Contains(out.String(), "no guest service registered") {
+		t.Fatalf("output = %q", out.String())
+	}
+	out.Reset()
+	errOut.Reset()
+	if code := c.Run(context.Background(), []string{"guest"}, &out, &errOut); code != 2 {
+		t.Fatalf("code = %d", code)
+	}
+	if !strings.Contains(errOut.String(), "lane-core guest") {
+		t.Fatalf("stderr = %q", errOut.String())
+	}
+}
+
+func TestGuestCommandUsesExplicitDecisions(t *testing.T) {
+	c := testCore(t)
+	svc, err := guest.New(guest.NewMemory(), guest.NewUsageMemory(), guest.Policy{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Add(guest.Guest{Name: "phone-a", Machine: "example-machine", Enabled: true, DailyMB: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetGuestService(svc); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SetGuestService(nil); err == nil {
+		t.Fatal("nil guest service was accepted")
+	}
+
+	var out, errOut bytes.Buffer
+	code := c.Run(context.Background(), []string{"guest", "authorize", "phone-a", "public", "0", "bucket1"}, &out, &errOut)
+	if code != 0 {
+		t.Fatalf("code = %d, stderr = %q", code, errOut.String())
+	}
+	var allowed struct {
+		OK       bool           `json:"ok"`
+		Decision guest.Decision `json:"decision"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &allowed); err != nil {
+		t.Fatalf("json: %v: %s", err, out.String())
+	}
+	if !allowed.OK || !allowed.Decision.Allowed {
+		t.Fatalf("decision = %+v", allowed)
+	}
+
+	out.Reset()
+	errOut.Reset()
+	code = c.Run(context.Background(), []string{"guest", "authorize", "phone-a", "private", "0", "bucket1"}, &out, &errOut)
+	if code != 0 {
+		t.Fatalf("deny code = %d, stderr = %q", code, errOut.String())
+	}
+	var denied struct {
+		OK       bool           `json:"ok"`
+		Decision guest.Decision `json:"decision"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &denied); err != nil {
+		t.Fatalf("json: %v: %s", err, out.String())
+	}
+	if !denied.OK || denied.Decision.Allowed {
+		t.Fatalf("decision = %+v", denied)
+	}
+
+	out.Reset()
+	errOut.Reset()
+	code = c.Run(context.Background(), []string{"guest", "snapshot"}, &out, &errOut)
+	if code != 0 {
+		t.Fatalf("snapshot code = %d, stderr = %q", code, errOut.String())
+	}
+	var snapshot struct {
+		OK       bool           `json:"ok"`
+		Snapshot guest.Snapshot `json:"snapshot"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &snapshot); err != nil {
+		t.Fatalf("json: %v: %s", err, out.String())
+	}
+	if !snapshot.OK || len(snapshot.Snapshot.Guests) != 1 || snapshot.Snapshot.ActualMutation {
+		t.Fatalf("snapshot = %+v", snapshot)
 	}
 }

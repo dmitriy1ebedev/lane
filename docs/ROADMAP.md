@@ -42,12 +42,12 @@ proofs are tracked outside this repository.
 - Release metadata and rollback-ticket assessment (`releases/`).
 - Module author guide with a small audited example (`docs/MODULE_AUTHOR_GUIDE.md`,
   `examples/moduleprovider/`).
+- CLI wiring for read-only status snapshots and guest decisions (`core/`).
 - CI and audit on both `push` and `pull_request`, with SHA-256 checkout support.
 
 ## In progress
 
 - Surface-by-surface porting of neutral features.
-- Wire status snapshots and guest decisions into the core CLI.
 
 ## Explicitly outside public scope
 

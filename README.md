@@ -11,7 +11,8 @@ driver must be named explicitly; the core will never assume one.
 
 ## Layout
 
-- `core/` — testable command router that composes the neutral packages.
+- `core/` — testable command router with `snapshot` and `guest` commands that
+  compose the neutral packages and report explicit unavailable results.
 - `cmd/lane/` — minimal binary; overlays register drivers, modules and commands.
 - `router/` — driver-neutral router adapter, config and registry.
 - `inventory/` — [device and profile contracts](docs/INVENTORY.md) with read-only router snapshots.

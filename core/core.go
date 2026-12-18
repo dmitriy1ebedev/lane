@@ -9,10 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"sync"
 
+	"github.com/dmitriy1ebedev/lane/guest"
 	"github.com/dmitriy1ebedev/lane/module"
 	"github.com/dmitriy1ebedev/lane/router"
+	"github.com/dmitriy1ebedev/lane/status"
 )
 
 // Version is the version of the public core. Overlays may pass their own
@@ -48,11 +51,13 @@ var coreLibraries = []string{
 
 // Core composes the public registries and the command router.
 type Core struct {
-	mu       sync.RWMutex
-	version  string
-	modules  *module.Registry
-	routers  *router.Registry
-	handlers []Handler
+	mu            sync.RWMutex
+	version       string
+	modules       *module.Registry
+	routers       *router.Registry
+	handlers      []Handler
+	statusService *status.Service
+	guestService  *guest.Service
 }
 
 // New builds a core with empty registries when none are supplied. Empty
@@ -95,6 +100,30 @@ func (c *Core) RegisterRouterDriver(name string, factory router.Factory) error {
 	return c.routers.Register(name, factory)
 }
 
+// SetStatusService installs the read-only status composer used by `snapshot`.
+// Without it the command reports an explicit unavailable result.
+func (c *Core) SetStatusService(s *status.Service) error {
+	if s == nil {
+		return errors.New("core: status service required")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.statusService = s
+	return nil
+}
+
+// SetGuestService installs the read-only guest decision service used by
+// `guest snapshot` and `guest authorize`. Without it both report unavailable.
+func (c *Core) SetGuestService(s *guest.Service) error {
+	if s == nil {
+		return errors.New("core: guest service required")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.guestService = s
+	return nil
+}
+
 // AddHandler installs an extension command handler. Nil handlers are refused.
 // It is not safe to call AddHandler concurrently with Run.
 func (c *Core) AddHandler(h Handler) error {
@@ -109,6 +138,8 @@ func (c *Core) AddHandler(h Handler) error {
 
 // Status reports what is actually registered in this process.
 func (c *Core) Status() Status {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
 	st := Status{
 		Version:       c.version,
 		Modules:       []module.Descriptor{},
@@ -127,6 +158,12 @@ func (c *Core) Status() Status {
 	}
 	if len(st.RouterDrivers) == 0 {
 		st.Unavailable = append(st.Unavailable, Unavailable{Feature: "router", Reason: "no driver registered"})
+	}
+	if c.statusService == nil {
+		st.Unavailable = append(st.Unavailable, Unavailable{Feature: "status_snapshot", Reason: "no status service registered"})
+	}
+	if c.guestService == nil {
+		st.Unavailable = append(st.Unavailable, Unavailable{Feature: "guest", Reason: "no guest service registered"})
 	}
 	return st
 }
@@ -174,11 +211,89 @@ func (c *Core) Run(ctx context.Context, args []string, stdout, stderr io.Writer)
 		return writeJSON(stdout, stderr, map[string]any{"ok": true, "drivers": names})
 	case "status":
 		return writeJSON(stdout, stderr, c.Status())
+	case "snapshot":
+		return c.runSnapshot(ctx, stdout, stderr)
+	case "guest":
+		return c.runGuest(ctx, args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "lane-core: unknown command %q\n", args[0])
 		c.usage(stderr)
 		return 2
 	}
+}
+
+func (c *Core) runSnapshot(ctx context.Context, stdout, stderr io.Writer) int {
+	c.mu.RLock()
+	svc := c.statusService
+	c.mu.RUnlock()
+	if svc == nil {
+		return writeUnavailable(stdout, stderr, Unavailable{Feature: "status_snapshot", Reason: "no status service registered"})
+	}
+	snap, err := svc.Snapshot(ctx, nil)
+	if err != nil {
+		return writeCommandError(stdout, stderr, err)
+	}
+	return writeJSON(stdout, stderr, map[string]any{"ok": true, "snapshot": snap})
+}
+
+func (c *Core) runGuest(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		c.guestUsage(stderr)
+		return 2
+	}
+	c.mu.RLock()
+	svc := c.guestService
+	c.mu.RUnlock()
+	switch args[0] {
+	case "snapshot":
+		if len(args) != 1 {
+			c.guestUsage(stderr)
+			return 2
+		}
+		if svc == nil {
+			return writeUnavailable(stdout, stderr, Unavailable{Feature: "guest", Reason: "no guest service registered"})
+		}
+		snap, err := svc.Snapshot()
+		if err != nil {
+			return writeCommandError(stdout, stderr, err)
+		}
+		return writeJSON(stdout, stderr, map[string]any{"ok": true, "snapshot": snap})
+	case "authorize":
+		if len(args) != 5 {
+			c.guestUsage(stderr)
+			return 2
+		}
+		if svc == nil {
+			return writeUnavailable(stdout, stderr, Unavailable{Feature: "guest", Reason: "no guest service registered"})
+		}
+		amount, err := strconv.ParseInt(args[3], 10, 64)
+		if err != nil {
+			return writeCommandError(stdout, stderr, fmt.Errorf("guest: invalid bytes %q", args[3]))
+		}
+		req := guest.Request{Guest: args[1], Zone: guest.Zone(args[2]), Bytes: amount, Day: args[4]}
+		decision, err := svc.Authorize(ctx, req)
+		if err != nil {
+			return writeCommandError(stdout, stderr, err)
+		}
+		return writeJSON(stdout, stderr, map[string]any{"ok": true, "decision": decision})
+	default:
+		c.guestUsage(stderr)
+		return 2
+	}
+}
+
+func writeUnavailable(stdout, stderr io.Writer, item Unavailable) int {
+	if code := writeJSON(stdout, stderr, map[string]any{"ok": false, "unavailable": []Unavailable{item}}); code != 0 {
+		return code
+	}
+	return 2
+}
+
+func writeCommandError(stdout, stderr io.Writer, err error) int {
+	if code := writeJSON(stdout, stderr, map[string]any{"ok": false, "error": err.Error()}); code != 0 {
+		return code
+	}
+	return 1
 }
 
 func (c *Core) usage(out io.Writer) {
@@ -189,7 +304,16 @@ func (c *Core) usage(out io.Writer) {
 	fmt.Fprintln(out, "  modules   list registered modules")
 	fmt.Fprintln(out, "  drivers   list registered router drivers")
 	fmt.Fprintln(out, "  status    report registered adapters and libraries")
+	fmt.Fprintln(out, "  snapshot  read status snapshot (requires a status service)")
+	fmt.Fprintln(out, "  guest     guest snapshot and authorization (requires a guest service)")
 	fmt.Fprintln(out, "  help      show this help")
+}
+
+func (c *Core) guestUsage(out io.Writer) {
+	fmt.Fprintln(out, "lane-core guest <subcommand> [args]")
+	fmt.Fprintln(out, "  snapshot                         show read-only guest records")
+	fmt.Fprintln(out, "  authorize <name> <zone> <bytes> <day>")
+	fmt.Fprintln(out, "                                   return an explicit allow/deny decision")
 }
 
 func writeJSON(stdout, stderr io.Writer, value any) int {

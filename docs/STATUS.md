@@ -21,3 +21,12 @@ their individual health reports.
 
 Fixtures use documentation addresses and example names. Real credentials,
 routers, service URLs and host paths belong in private overlays.
+
+## CLI
+
+`lane-core snapshot` exposes a composed read-only snapshot. An overlay must
+first attach a service with `core.SetStatusService`; without it the command
+returns code 2 and an explicit `status_snapshot: no status service registered`
+unavailable item. The CLI passes a nil router config, so `router: no driver
+specified` stays in `Unavailable` rather than selecting a default driver. The
+command never mutates the host, a router or a service.
