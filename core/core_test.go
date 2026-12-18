@@ -434,3 +434,37 @@ func TestOfflineDiagnostics(t *testing.T) {
 		}
 	}
 }
+
+func TestSnapshotDiff(t *testing.T) {
+	dir := t.TempDir()
+	before := filepath.Join(dir, "before.json")
+	after := filepath.Join(dir, "after.json")
+	first := `{"version":"example","inventory":{"devices":[{"id":"removed"},{"id":"changed"}]},"health":{"reports":[]}}`
+	for _, tc := range []struct {
+		name, input, want string
+		code              int
+	}{
+		{"equal", first, `"devices":[],"ok":true,"services":[],"unavailable":[]`, 0},
+		{"changed", `{"version":"example","inventory":{"devices":[{"id":"changed","enabled":true},{"id":"added"}]},"health":{"reports":[]}}`,
+			`"devices":[{"id":"added","change":"added"},{"id":"changed","change":"changed"},{"id":"removed","change":"removed"}]`, 0},
+		{"incomplete", `{"version":"example","health":{"reports":[]}}`, `"devices":[],"ok":true,"services":[],"unavailable":["after: inventory: no device observations"]`, 0},
+		{"duplicate", `{"version":"example","inventory":{"devices":[{"id":"same"},{"id":"same"}]}}`, "duplicate ID", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for path, content := range map[string]string{before: first, after: tc.input} {
+				if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var stdout bytes.Buffer
+			var compact bytes.Buffer
+			code := runSnapshotDiff(context.Background(), []string{before, after}, &stdout, io.Discard)
+			if err := json.Compact(&compact, stdout.Bytes()); err != nil {
+				t.Fatal(err)
+			}
+			if code != tc.code || !strings.Contains(compact.String(), tc.want) {
+				t.Fatalf("exit=%d, output=%s", code, &compact)
+			}
+		})
+	}
+}

@@ -19,3 +19,11 @@ jobs:
           go-version: '1.26.0'
       - run: go vet ./...
       - run: go test -p 1 ./...
+
+      - name: Smoke-test saved snapshot comparison
+        run: |
+          set -eu
+          awk '/^## Compare saved snapshots/{section=1} section && /^```sh$/{example=1; next} example && /^```$/{exit} example{print}' docs/STATUS.md > "$RUNNER_TEMP/snapshot-example.sh"
+          test -s "$RUNNER_TEMP/snapshot-example.sh"
+          bash -e "$RUNNER_TEMP/snapshot-example.sh" > "$RUNNER_TEMP/snapshot-diff.json"
+          python3 -c 'import json, sys; data = json.load(sys.stdin); assert data["devices"] == [{"id": "demo", "change": "changed"}] and data["services"] == [{"id": "web", "change": "changed"}] and data["unavailable"] == [] and data["actual_mutation"] is False' < "$RUNNER_TEMP/snapshot-diff.json"

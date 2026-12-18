@@ -20,6 +20,7 @@ import (
 	"github.com/dmitriy1ebedev/lane/guest"
 	"github.com/dmitriy1ebedev/lane/health"
 	"github.com/dmitriy1ebedev/lane/incidents"
+	"github.com/dmitriy1ebedev/lane/inventory"
 	"github.com/dmitriy1ebedev/lane/module"
 	"github.com/dmitriy1ebedev/lane/router"
 	"github.com/dmitriy1ebedev/lane/status"
@@ -219,6 +220,9 @@ func (c *Core) Run(ctx context.Context, args []string, stdout, stderr io.Writer)
 	case "status":
 		return writeJSON(stdout, stderr, c.Status())
 	case "snapshot":
+		if len(args) > 1 && args[1] == "diff" {
+			return runSnapshotDiff(ctx, args[2:], stdout, stderr)
+		}
 		return c.runSnapshot(ctx, stdout, stderr)
 	case "diagnose":
 		return runOfflineDiagnostics(ctx, args[1:], stdout, stderr)
@@ -317,7 +321,7 @@ func (c *Core) usage(out io.Writer) {
 	fmt.Fprintln(out, "  modules   list registered modules")
 	fmt.Fprintln(out, "  drivers   list registered router drivers")
 	fmt.Fprintln(out, "  status    report registered adapters and libraries")
-	fmt.Fprintln(out, "  snapshot  read status snapshot (requires a status service)")
+	fmt.Fprintln(out, "  snapshot  read live status or diff two saved snapshots")
 	fmt.Fprintln(out, "  guest     guest snapshot and authorization (requires a guest service)")
 	fmt.Fprintln(out, "  dns       compile or compare DNS record files")
 	fmt.Fprintln(out, "  incidents order saved incident observations")
@@ -455,23 +459,44 @@ type savedHealthReport struct {
 	} `json:"result"`
 }
 
+type savedSnapshot struct {
+	status.Snapshot
+	Health struct {
+		Reports     []savedHealthReport `json:"reports"`
+		Unavailable []string            `json:"unavailable,omitempty"`
+	} `json:"health"`
+}
+
+func readSavedSnapshot(ctx context.Context, path, feature string) (*savedSnapshot, error) {
+	var saved *savedSnapshot
+	if err := readJSONFile(ctx, path, feature, &saved); err != nil {
+		return nil, err
+	}
+	if saved == nil || strings.TrimSpace(saved.Version) == "" || saved.ActualMutation {
+		return nil, fmt.Errorf("%s: expected a versioned read-only snapshot", feature)
+	}
+	return saved, nil
+}
+
+func savedHealthState(report savedHealthReport) string {
+	switch {
+	case report.Error != "" || report.Result == nil || report.Result.OK == nil:
+		return "unavailable"
+	case *report.Result.OK:
+		return "healthy"
+	default:
+		return "unhealthy"
+	}
+}
+
 func runOfflineDiagnostics(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) != 1 {
 		fmt.Fprintln(stderr, "usage: lane diagnose <snapshot.json>")
 		return 2
 	}
-	var saved *struct {
-		status.Snapshot
-		Health struct {
-			Reports     []savedHealthReport `json:"reports"`
-			Unavailable []string            `json:"unavailable,omitempty"`
-		} `json:"health"`
-	}
-	if err := readJSONFile(ctx, args[0], "diagnose", &saved); err != nil {
+	saved, err := readSavedSnapshot(ctx, args[0], "diagnose")
+	if err != nil {
 		return writeCommandError(stdout, stderr, err)
-	}
-	if saved == nil || strings.TrimSpace(saved.Version) == "" || saved.ActualMutation {
-		return writeCommandError(stdout, stderr, errors.New("diagnose: expected a versioned read-only snapshot"))
 	}
 
 	devices := saved.Inventory.Devices
@@ -486,19 +511,114 @@ func runOfflineDiagnostics(ctx context.Context, args []string, stdout, stderr io
 	}
 	counts := map[string]int{"healthy": 0, "unhealthy": 0, "unavailable": 0}
 	for _, report := range saved.Health.Reports {
-		switch {
-		case report.Error != "" || report.Result == nil || report.Result.OK == nil:
-			counts["unavailable"]++
-		case *report.Result.OK:
-			counts["healthy"]++
-		default:
-			counts["unhealthy"]++
-		}
+		counts[savedHealthState(report)]++
 	}
 	slices.Sort(unavailable)
 	return writeJSON(stdout, stderr, map[string]any{
 		"ok": true, "version": saved.Version, "devices": devices,
 		"health": counts, "unavailable": slices.Compact(unavailable),
 		"actual_mutation": false,
+	})
+}
+
+type snapshotChange struct {
+	ID     string `json:"id"`
+	Change string `json:"change"`
+}
+
+func diffRows[T any](before, after []T, id func(T) string, equal func(T, T) bool) ([]snapshotChange, error) {
+	index := func(rows []T) (map[string]T, error) {
+		out := make(map[string]T, len(rows))
+		for _, row := range rows {
+			key := id(row)
+			_, exists := out[key]
+			if strings.TrimSpace(key) == "" || exists {
+				return nil, fmt.Errorf("missing or duplicate ID %q", key)
+			}
+			out[key] = row
+		}
+		return out, nil
+	}
+	left, err := index(before)
+	if err != nil {
+		return nil, err
+	}
+	right, err := index(after)
+	if err != nil {
+		return nil, err
+	}
+	changes := []snapshotChange{}
+	if before == nil || after == nil {
+		return changes, nil
+	}
+	for key, prev := range left {
+		next, exists := right[key]
+		switch {
+		case !exists:
+			changes = append(changes, snapshotChange{key, "removed"})
+		case !equal(prev, next):
+			changes = append(changes, snapshotChange{key, "changed"})
+		}
+	}
+	for key := range right {
+		if _, exists := left[key]; !exists {
+			changes = append(changes, snapshotChange{key, "added"})
+		}
+	}
+	slices.SortFunc(changes, func(a, b snapshotChange) int { return strings.Compare(a.ID, b.ID) })
+	return changes, nil
+}
+
+func runSnapshotDiff(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) != 2 {
+		fmt.Fprintln(stderr, "usage: lane snapshot diff <before.json> <after.json>")
+		return 2
+	}
+	before, err := readSavedSnapshot(ctx, args[0], "snapshot diff")
+	if err != nil {
+		return writeCommandError(stdout, stderr, err)
+	}
+	after, err := readSavedSnapshot(ctx, args[1], "snapshot diff")
+	if err != nil {
+		return writeCommandError(stdout, stderr, err)
+	}
+	unavailable := []string{}
+	for idx, saved := range []*savedSnapshot{before, after} {
+		side := [2]string{"before: ", "after: "}[idx]
+		for _, group := range [][]string{saved.Unavailable, saved.Inventory.Unavailable, saved.Health.Unavailable} {
+			for _, reason := range group {
+				unavailable = append(unavailable, side+reason)
+			}
+		}
+		if saved.Inventory.Devices == nil {
+			unavailable = append(unavailable, side+"inventory: no device observations")
+		}
+		if saved.Health.Reports == nil {
+			unavailable = append(unavailable, side+"health: no endpoint observations")
+		}
+		for _, report := range saved.Health.Reports {
+			if savedHealthState(report) == "unavailable" {
+				unavailable = append(unavailable, side+"health: no outcome for "+report.Endpoint.ID)
+			}
+		}
+	}
+	devices, err := diffRows(before.Inventory.Devices, after.Inventory.Devices,
+		func(d inventory.Device) string { return d.ID },
+		func(a, b inventory.Device) bool { return a == b })
+	if err != nil {
+		return writeCommandError(stdout, stderr, fmt.Errorf("snapshot diff: devices: %w", err))
+	}
+	services, err := diffRows(before.Health.Reports, after.Health.Reports,
+		func(r savedHealthReport) string { return r.Endpoint.ID },
+		func(a, b savedHealthReport) bool {
+			return a.Endpoint == b.Endpoint && savedHealthState(a) == savedHealthState(b)
+		})
+	if err != nil {
+		return writeCommandError(stdout, stderr, fmt.Errorf("snapshot diff: services: %w", err))
+	}
+	slices.Sort(unavailable)
+	return writeJSON(stdout, stderr, map[string]any{
+		"ok": true, "devices": devices, "services": services,
+		"unavailable": slices.Compact(unavailable), "actual_mutation": false,
 	})
 }

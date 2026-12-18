@@ -11,9 +11,7 @@ Everything here should be demonstrable with synthetic fixtures.
 
 ## Now — useful workflows from a clean checkout
 
-| Work | What users get | Acceptance |
-| --- | --- | --- |
-| [Compare snapshots](https://github.com/dmitriy1ebedev/lane/issues/3) | Compare two saved observations to see which devices and service states changed. | Equal snapshots yield no changes; additions, removals and changed states are distinct; incomplete input cannot produce a clean bill of health. |
+The initial offline workflows are listed under [Available today](#available-today).
 
 ## Next — make modules easier to build and maintain
 
@@ -36,6 +34,7 @@ Everything here should be demonstrable with synthetic fixtures.
 ## Available today
 
 - [Offline diagnostics from saved snapshots](STATUS.md#offline-diagnostics).
+- [Compare two saved snapshots](STATUS.md#compare-saved-snapshots) ([#3](https://github.com/dmitriy1ebedev/lane/issues/3)).
 
 - **CLI:** status and guest commands, plus [offline DNS plan and diff](DNS.md#first-run-plan-and-compare-dns-records) and [incident timelines](../README.md#offline-incident-timeline).
 - **Observations:** [inventory](INVENTORY.md), [health](HEALTH.md),

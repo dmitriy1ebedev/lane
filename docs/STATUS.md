@@ -58,3 +58,28 @@ counts as unavailable. Missing device or endpoint observations are listed
 under `unavailable`. Existing inventory and health availability notes are
 preserved. The command reads a local JSON file of at most 1 MiB and makes no
 live probes or changes.
+
+## Compare saved snapshots
+
+Pass two bare snapshot objects (the same input as for `diagnose`), oldest
+first. For example, from a clean checkout:
+
+```sh
+go build -o lane ./cmd/lane
+cat > before.json <<'EOF'
+{"version":"example","inventory":{"devices":[{"id":"demo","enabled":true}]},"health":{"reports":[{"endpoint":{"id":"web"},"result":{"ok":true}}]}}
+EOF
+cat > after.json <<'EOF'
+{"version":"example","inventory":{"devices":[{"id":"demo","enabled":false}]},"health":{"reports":[{"endpoint":{"id":"web"},"result":{"ok":false}}]}}
+EOF
+./lane snapshot diff before.json after.json
+```
+
+The example reports `changed` for device `demo` and service `web`. Each
+list is sorted by ID and distinguishes `added`, `removed` and `changed`.
+Service comparisons use endpoint configuration and health outcome; changing
+probe latency alone is ignored. Missing or null lists suppress comparisons for
+that category and are reported under `unavailable`. An explicit empty list
+is a known empty observation. Probe errors and missing outcomes are also
+listed under `unavailable`. Duplicate or blank IDs are input errors. This
+command reads only the two local files.
