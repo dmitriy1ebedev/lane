@@ -19,6 +19,7 @@
     "docs/MODULES.md",
     "docs/ROADMAP.md",
     "docs/RELEASE_GC.md",
+    "docs/STATUS.md",
     "docs/TRANSACTIONS.md",
     "go.mod",
     "health/health.go",
@@ -47,7 +48,9 @@
     "transaction/transaction.go",
     "transaction/transaction_test.go",
     "scripts/public_audit.py",
-    "scripts/public_export.py"
+    "scripts/public_export.py",
+    "status/status.go",
+    "status/status_test.go"
   ],
   "fixtures": [
     "router/*_test.go"
