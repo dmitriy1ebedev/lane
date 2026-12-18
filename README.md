@@ -14,6 +14,7 @@ driver must be named explicitly; the core will never assume one.
 - `core/` — testable command router that composes the neutral packages.
 - `cmd/lane/` — minimal binary; overlays register drivers, modules and commands.
 - `router/` — driver-neutral router adapter, config and registry.
+- `inventory/` — [device and profile contracts](docs/INVENTORY.md) with read-only router snapshots.
 - `module/` — neutral registry for private drivers and other modules.
 - `migrationgate/` — phase gates over supplied evidence, rollback and baseline.
 - `routerbaseline/` — driver-neutral facts, capabilities, management and snapshots.

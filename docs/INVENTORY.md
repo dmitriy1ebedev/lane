@@ -1,0 +1,27 @@
+# Inventory contracts
+
+`inventory/` is the driver-neutral device and profile layer of the public Lane
+core. It is deliberately small: no host discovery, no vendor defaults, no
+addresses and no credentials.
+
+## Rules
+
+- A store starts empty. Callers supply every device and profile.
+- `Device` has an identity, an optional neutral class, an optional profile name
+  and a source label. Source is `local` or the exact name of the router driver
+  that supplied the record.
+- `Profile` holds non-secret settings. Keys that normally carry credentials are
+  refused. Callers must keep secrets out of profile values.
+- `Service.Snapshot` is read-only. It keeps local records and, only when a
+  driver is named explicitly, adds devices from that driver's adapter.
+- Local records win when a router driver reports the same device ID.
+- A missing driver is reported in `unavailable`; it is not an empty success.
+- An unknown driver, an adapter read error or an invalid adapter record fails
+  the whole snapshot. No partial result is returned.
+
+## Fake adapter tests
+
+Tests register an `example-driver` adapter that implements only the read path
+used by inventory. Mutation calls on that adapter return explicit errors; they
+are never treated as success. This keeps the test independent from any real
+router, firmware or private overlay.

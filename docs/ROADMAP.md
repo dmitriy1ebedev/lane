@@ -33,16 +33,15 @@ proofs are tracked outside this repository.
 - Minimal public CLI entrypoint with extension handlers and explicit unavailable
   results (`core/`, `cmd/lane/`).
 - Secret/identifier audit and clean export scripts.
+- Device and profile contracts with read-only inventory snapshots and fake adapter tests.
 - CI and audit on both `push` and `pull_request`, with SHA-256 checkout support.
 
 ## In progress
 
-- Router-neutral inventory tests with a fake adapter.
 - Surface-by-surface porting of neutral features.
 
 ## Planned — public
 
-- Inventory and profile contracts with documentation-only fixtures.
 - Guest access contracts: isolation, accounting and limits without DPI bypass.
 - Generic service health-check contracts for ordinary self-hosted services.
 - Read-only status API with explicit unavailable/no-mutation results.
