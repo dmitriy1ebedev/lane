@@ -80,3 +80,12 @@ python3 scripts/public_export.py --src . --dst /tmp/opencode/lane-export-module-
 
 See `CONTRIBUTING.md` for the fork/branch/PR workflow and `docs/MODULES.md` for
 the module categories and boundary rules.
+
+## Check a read-only driver
+
+Call `router.CheckReadOnlyContract` from your module tests with a synthetic
+factory and an explicitly named `router.Config`. The fixture must return at
+least one device and must not connect to a real router. A read-only adapter
+returns `router.ErrUnsupported` (or wraps it) for plan, apply and rollback.
+The check also verifies that capability and device reads honor an already
+cancelled context. Writable drivers need separate apply and recovery tests.

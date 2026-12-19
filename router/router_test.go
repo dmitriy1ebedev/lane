@@ -2,6 +2,7 @@ package router
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -61,5 +62,61 @@ func TestConfigRedacted(t *testing.T) {
 	got := cfg.Redacted()
 	if got.Password != "" || cfg.Password != "synthetic-value" {
 		t.Fatal("redaction", got)
+	}
+}
+
+type readOnlyFixture struct {
+	cancelIgnored bool
+	applyAllowed  bool
+}
+
+func (f readOnlyFixture) Capabilities(ctx context.Context) (Capabilities, error) {
+	return Capabilities{Driver: "fixture", Readable: true}, ctx.Err()
+}
+func (f readOnlyFixture) Devices(ctx context.Context) ([]Device, error) {
+	if err := ctx.Err(); err != nil && !f.cancelIgnored {
+		return nil, err
+	}
+	return []Device{{ID: "demo"}}, nil
+}
+func (readOnlyFixture) Plan(context.Context, Desired) (Plan, error) {
+	return Plan{}, ErrUnsupported
+}
+func (f readOnlyFixture) Apply(context.Context, Plan) (Result, error) {
+	if f.applyAllowed {
+		return Result{Applied: true}, nil
+	}
+	return Result{}, ErrUnsupported
+}
+func (readOnlyFixture) Rollback(context.Context, Plan) error { return ErrUnsupported }
+func (readOnlyFixture) Close(context.Context) error          { return nil }
+
+func TestReadOnlyContract(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		fixture readOnlyFixture
+		want    string
+	}{
+		{name: "conforming"},
+		{name: "ignores cancellation", fixture: readOnlyFixture{cancelIgnored: true}, want: "did not honor cancellation"},
+		{name: "accepts mutation", fixture: readOnlyFixture{applyAllowed: true}, want: "apply must return ErrUnsupported"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			err := CheckReadOnlyContract(Config{Driver: "fixture"}, func(Config) (Adapter, error) {
+				calls++
+				return tc.fixture, nil
+			})
+			if calls != 1 {
+				t.Fatalf("factory called %d times, want one explicit selection", calls)
+			}
+			if tc.want == "" {
+				if err != nil {
+					t.Fatal(err)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("contract error = %v, want %q", err, tc.want)
+			}
+		})
 	}
 }

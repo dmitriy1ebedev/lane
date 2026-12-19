@@ -17,7 +17,6 @@ The initial offline workflows are listed under [Available today](#available-toda
 
 | Work | What module authors get | Acceptance |
 | --- | --- | --- |
-| Driver contract checks | A reusable suite for verifying a driver against the public interfaces. | A fake driver passes; fixtures verify explicit selection, unsupported operations and cancellation. |
 | Module author path | A small example that registers a module and exercises it through the public entrypoint. | An author can follow the guide from a clean checkout and run the example without access to another repository. |
 | Compatibility rules | Published expectations for commands, JSON output and module interfaces. | The guide distinguishes stable and experimental interfaces and shows how to migrate an intentional breaking change. |
 | Release evidence | A public release checklist that ties artifacts back to source. | A clean export and documented build produce a smoke-tested binary; published artifacts identify the source revision and carry checksums; both required workflows pass on that revision. |
@@ -43,6 +42,7 @@ The initial offline workflows are listed under [Available today](#available-toda
 - **Safe changes and releases:** [transaction primitives](TRANSACTIONS.md),
   a durable journal, phase gates, [release and rollback metadata](RELEASES.md),
   and [release cleanup](RELEASE_GC.md).
+- [Read-only driver contract checks](MODULE_AUTHOR_GUIDE.md#check-a-read-only-driver).
 - **Extensions:** driver and module registries, explicit capabilities, and a
   [module author guide](MODULE_AUTHOR_GUIDE.md) with a working example.
 - **Publication checks:** CI, secret and identifier audit, and a clean export.

@@ -49,6 +49,7 @@
     "migrationgate/gate_test.go",
     "module/module.go",
     "module/module_test.go",
+    "router/contract.go",
     "router/router.go",
     "router/router_test.go",
     "routerbaseline/routerbaseline.go",
