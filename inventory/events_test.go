@@ -47,3 +47,48 @@ func TestDeviceEventResume(t *testing.T) {
 		t.Fatalf("missing source: %v", err)
 	}
 }
+
+func TestEventLogPublicationAndWatch(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	log, err := NewEventLog(2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publish := func() {
+		t.Helper()
+		_, err := log.Publish(ctx, DeviceEvent{DeviceID: "example-device", Kind: "observed", At: time.Unix(1, 0)})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	publish()
+	first, err := ReadEventPage(ctx, log, 0, 1)
+	if err != nil || first.Next != 1 {
+		t.Fatalf("first page: %+v %v", first, err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		page, err := log.Watch(ctx, first.Next, 1)
+		if err == nil && (page.Next != 2 || len(page.Events) != 1) {
+			err = errors.New("watch returned wrong page")
+		}
+		done <- err
+	}()
+	publish()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	publish()
+	if _, err := ReadEventPage(ctx, log, 0, 2); !errors.Is(err, ErrEventCursor) {
+		t.Fatalf("evicted cursor: %v", err)
+	}
+	retained, err := ReadEventPage(ctx, log, 1, 2)
+	if err != nil || retained.Next != 3 || len(retained.Events) != 2 {
+		t.Fatalf("retained page: %+v %v", retained, err)
+	}
+	cancel()
+	if _, err := log.Watch(ctx, 3, 1); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled watch: %v", err)
+	}
+}

@@ -34,3 +34,10 @@ and out-of-order pages without returning a checkpoint. Persist `Next` only
 after processing the entire page, then reuse it with the same stream. A
 valid empty page keeps the cursor. The source owns storage, publication,
 retention and detection of obsolete cursors; the core opens no subscription.
+
+`NewEventLog` supplies an in-memory publisher and source with explicit bounded
+retention. `Publish` assigns a sequence; `Watch` waits for the next page or
+context cancellation. The log rejects obsolete and future cursors. After a
+restart or retention gap, consumers must resync from a fresh device snapshot
+and obtain a checkpoint from the embedding application. This log is intended
+for process-local observation; it is not persistent across restarts.
