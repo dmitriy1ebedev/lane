@@ -50,6 +50,45 @@ A pull request should link its issue, show how to reproduce the result with
 synthetic inputs, and pass CI and public audit. Update this roadmap when an
 outcome ships or its priority changes.
 
+## Planned — mesh between Lane nodes
+
+Connect enrolled Lane instances across sites so operators can see node health
+and selectively share named services. Keep the public core provider-neutral:
+operators choose and configure an existing transport explicitly. No default
+provider, internet gateway, default route or automatic LAN export.
+
+### What informs the design
+
+- [Tailscale status](https://github.com/tailscale/tailscale/blob/main/cmd/tailscale/cli/status.go):
+  show whether a connection is direct, relayed or unknown, independently of
+  whether a node is online.
+- [Headscale registration and policy](https://headscale.net/development/ref/policy/):
+  make self-hosted coordination an option; test supported policy capabilities
+  instead of assuming parity with another controller.
+- [NetBird groups and policies](https://docs.netbird.io/manage/access-control/manage-network-access):
+  let operators describe who can reach which named service and port, and
+  preview the result before applying it.
+
+### Delivery order
+
+1. **Read-only node inventory and diagnostics.** Define a transport adapter and
+   a fake implementation. Compose mesh status into the existing overview and
+   saved diagnostics: node identity, freshness, path, and last error. Verify
+   direct, relayed, offline and unknown observations with a three-node fixture.
+2. **Enrollment and explicit service access.** Add expiring enrollment and
+   revocation, scoped node groups and deny-by-default service rules. Reuse
+   Lane approvals and plan/diff for policy changes. Verify allowed access,
+   denied cross-group access, revocation and rollback without logging secrets.
+3. **Provider interoperability and recovery.** Pick one reference adapter after
+   a capability review, then verify a second adapter against the same contract.
+   Test controller and relay outages, stale observations and recovery; document
+   what happens to existing sessions and new requests when policy cannot be
+   refreshed. No change may widen permissions on failure.
+4. **Native views and final acceptance.** Surface node state and policy preview
+   in the native apps as the mesh capabilities land. Keep physical acceptance
+   in the final phase: validate enrollment, direct/relay reporting, service
+   isolation and recovery on separate enrolled test nodes.
+
 ## Native apps
 
 Implement the native apps and run automated build and workflow checks before
