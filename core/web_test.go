@@ -115,7 +115,7 @@ func TestOverviewHomeAssistantFixture(t *testing.T) {
 			t.Fatalf("missing %q in overview: %s", want, out.String())
 		}
 	}
-	for _, target := range []string{"javascript:alert(1)", "//example.test", "https://example.test/?value=example", "https://user@example.test/"} {
+	for _, target := range []string{"javascript:alert(1)", "//example.test", "https://example.test/?value=example", "https://user@localhost/"} {
 		if got := serviceLink(health.Endpoint{Kind: health.KindHTTP, Target: target}); got != "" {
 			t.Fatalf("unexpected link for %q: %q", target, got)
 		}
