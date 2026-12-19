@@ -51,6 +51,8 @@
     "incidents/mcp_test.go",
     "inventory/events.go",
     "inventory/events_test.go",
+    "inventory/reservation.go",
+    "inventory/reservation_test.go",
     "inventory/inventory.go",
     "inventory/inventory_test.go",
     "journal/journal.go",

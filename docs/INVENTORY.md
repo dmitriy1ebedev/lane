@@ -41,3 +41,16 @@ context cancellation. The log rejects obsolete and future cursors. After a
 restart or retention gap, consumers must resync from a fresh device snapshot
 and obtain a checkpoint from the embedding application. This log is intended
 for process-local observation; it is not persistent across restarts.
+
+## DHCP reservation plans
+
+A driver can opt in by implementing `inventory.ReservationDriver`. The core
+prepares a read-only plan from the current revision, then applies the mutation
+only after operator approval. A driver must compare the expected revision
+atomically and return verified state; a stale plan cannot overwrite a newer
+reservation. Use an invalid (zero) address to remove a reservation.
+
+The apply receipt can prepare an inverse plan. Rollback needs its own approval
+and matches the exact revision returned by the original write. A timeout or
+ambiguous result requires reading and reconciling driver state; the core does
+not retry or report an unverified write as success. Receipts are process-local.
