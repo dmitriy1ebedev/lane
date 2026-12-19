@@ -224,6 +224,8 @@ func (c *Core) Run(ctx context.Context, args []string, stdout, stderr io.Writer)
 			return runSnapshotDiff(ctx, args[2:], stdout, stderr)
 		}
 		return c.runSnapshot(ctx, stdout, stderr)
+	case "overview":
+		return runOverview(ctx, args[1:], stdout, stderr)
 	case "diagnose":
 		return runOfflineDiagnostics(ctx, args[1:], stdout, stderr)
 	case "incidents":
@@ -325,6 +327,7 @@ func (c *Core) usage(out io.Writer) {
 	fmt.Fprintln(out, "  guest     guest snapshot and authorization (requires a guest service)")
 	fmt.Fprintln(out, "  dns       compile or compare DNS record files")
 	fmt.Fprintln(out, "  incidents order saved incident observations")
+	fmt.Fprintln(out, "  overview  render a read-only HTML overview from saved observations")
 	fmt.Fprintln(out, "  diagnose  summarize an offline status snapshot")
 	fmt.Fprintln(out, "  help      show this help")
 }

@@ -83,3 +83,22 @@ that category and are reported under `unavailable`. An explicit empty list
 is a known empty observation. Probe errors and missing outcomes are also
 listed under `unavailable`. Duplicate or blank IDs are input errors. This
 command reads only the two local files.
+
+## Read-only HTML overview
+
+Render a saved snapshot and incident list to a local HTML file, then open it in a
+browser. For a synthetic first run, reuse the snapshot from the diagnostics
+example and create an incident list:
+
+```sh
+cat > incidents.json <<'EOF'
+[{"kind":"Example outage","start":"2026-01-01T12:00:00Z","recovered_at":null}]
+EOF
+./lane overview snapshot.json incidents.json > overview.html
+```
+
+The page displays inventory, health outcomes, incident times and availability
+notes. Missing observation lists and probe outcomes are shown as unavailable;
+an incident without a recovery timestamp is shown as recovery unknown. The
+page is static HTML: it starts no server and includes no scripts, live requests,
+credentials or controls. Keep rendered reports containing real data private.

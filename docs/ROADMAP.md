@@ -5,25 +5,12 @@ diagnostics into one self-hosted toolkit. The public core gives users a way to
 inspect their setup and gives module authors reusable interfaces. Drivers are
 selected explicitly.
 
-This is a plan, not a release calendar. **Now** is ready for scoped proposals,
-**Next** builds on those results, and **Later** needs design feedback first.
-Everything here should be demonstrable with synthetic fixtures.
-
-## Now — useful workflows from a clean checkout
-
-The initial offline workflows are listed under [Available today](#available-today).
-
-## Later — proposals welcome
-
-- **Read-only web overview.** Explore a lightweight view for inventory, health
-  and incidents using the same snapshot contracts as the CLI. Start with a
-  fixture-backed prototype and a proposal describing how missing data appears.
-- **Plan and recovery walkthrough.** Demonstrate preview, preflight, journal
-  and rollback as one workflow with a fake driver. A proposed walkthrough
-  should show failure and recovery as well as a successful run.
+The planned public workflows below are implemented and demonstrable with synthetic fixtures.
 
 ## Available today
 
+- [Read-only HTML overview](STATUS.md#read-only-html-overview).
+- [Plan and recovery walkthrough](TRANSACTIONS.md#walk-through-success-and-recovery).
 - [Offline diagnostics from saved snapshots](STATUS.md#offline-diagnostics).
 - [Compare two saved snapshots](STATUS.md#compare-saved-snapshots) ([#3](https://github.com/dmitriy1ebedev/lane/issues/3)).
 

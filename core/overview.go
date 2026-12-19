@@ -1,0 +1,70 @@
+package core
+
+import (
+	"context"
+	"fmt"
+	"html/template"
+	"io"
+
+	"github.com/dmitriy1ebedev/lane/incidents"
+)
+
+var overviewPage = template.Must(template.New("overview").Parse(`<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Lane overview</title>
+<h1>Lane overview</h1>
+<p>Saved snapshot: {{.Snapshot.Version}}</p>
+<h2>Inventory</h2>
+<ul>{{range .Snapshot.Inventory.Devices}}<li>{{.ID}} — {{.Name}} ({{if .Enabled}}enabled{{else}}disabled{{end}})</li>
+{{else}}<li>{{if .DevicesMissing}}Device observations unavailable{{else}}No observed devices{{end}}</li>{{end}}</ul>
+<h2>Service health</h2>
+<ul>{{range .Health}}<li>{{.ID}} — {{.State}}</li>
+{{else}}<li>{{if .HealthMissing}}Service observations unavailable{{else}}No observed services{{end}}</li>{{end}}</ul>
+<h2>Incidents</h2>
+<ul>{{range .Incidents}}<li>{{.Kind}} — {{.Start.Format "2006-01-02T15:04:05Z07:00"}}; {{if .Recovered}}recovered {{.Recovered.Format "2006-01-02T15:04:05Z07:00"}}{{else}}recovery unknown{{end}}</li>
+{{else}}<li>No recorded incidents in supplied observations</li>{{end}}</ul>
+<h2>Unavailable observations</h2>
+<ul>{{range .Unavailable}}<li>{{.}}</li>{{else}}<li>No availability notes in supplied snapshot</li>{{end}}</ul>
+</html>
+`))
+
+func runOverview(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) != 2 {
+		fmt.Fprintln(stderr, "usage: lane overview <snapshot.json> <incidents.json>")
+		return 2
+	}
+	snapshot, err := readSavedSnapshot(ctx, args[0], "overview")
+	if err != nil {
+		return writeCommandError(stdout, stderr, err)
+	}
+	entries, err := readJSONArray[incidents.TimelineEntry](ctx, args[1], "overview")
+	if err != nil {
+		return writeCommandError(stdout, stderr, err)
+	}
+	timeline, err := incidents.Timeline(entries)
+	if err != nil {
+		return writeCommandError(stdout, stderr, err)
+	}
+	type outcome struct{ ID, State string }
+	view := struct {
+		Snapshot                      *savedSnapshot
+		Health                        []outcome
+		Incidents                     []incidents.TimelineEntry
+		Unavailable                   []string
+		DevicesMissing, HealthMissing bool
+	}{
+		Snapshot: snapshot, Incidents: timeline,
+		DevicesMissing: snapshot.Inventory.Devices == nil,
+		HealthMissing:  snapshot.Health.Reports == nil,
+	}
+	for _, report := range snapshot.Health.Reports {
+		view.Health = append(view.Health, outcome{report.Endpoint.ID, savedHealthState(report)})
+	}
+	for _, group := range [][]string{snapshot.Unavailable, snapshot.Inventory.Unavailable, snapshot.Health.Unavailable, snapshot.Host.Unavailable} {
+		view.Unavailable = append(view.Unavailable, group...)
+	}
+	if err := overviewPage.Execute(stdout, view); err != nil {
+		fmt.Fprintln(stderr, "overview:", err)
+		return 1
+	}
+	return 0
+}

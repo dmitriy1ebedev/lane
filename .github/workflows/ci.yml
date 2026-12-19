@@ -28,6 +28,18 @@ jobs:
           bash -e "$RUNNER_TEMP/snapshot-example.sh" > "$RUNNER_TEMP/snapshot-diff.json"
           python3 -c 'import json, sys; data = json.load(sys.stdin); assert data["devices"] == [{"id": "demo", "change": "changed"}] and data["services"] == [{"id": "web", "change": "changed"}] and data["unavailable"] == [] and data["actual_mutation"] is False' < "$RUNNER_TEMP/snapshot-diff.json"
 
+      - name: Smoke-test overview and recovery examples
+        run: |
+          set -eu
+          base="$(mktemp -d)"
+          printf '%s\n' '{"version":"example","inventory":{"devices":[{"id":"demo","name":"<sample>"}]},"health":{"reports":[{"endpoint":{"id":"web"},"error":"no probe"}]}}' > "$base/snapshot.json"
+          printf '%s\n' '[{"kind":"Example outage","start":"2026-01-01T12:00:00Z","recovered_at":null}]' > "$base/incidents.json"
+          go run ./cmd/lane overview "$base/snapshot.json" "$base/incidents.json" > "$base/overview.html"
+          grep -F '&lt;sample&gt;' "$base/overview.html"
+          grep -F 'web — unavailable' "$base/overview.html"
+          grep -F 'recovery unknown' "$base/overview.html"
+          go run ./examples/recovery success | grep -Fx 'journal: verified 3 events; final state: new'
+          go run ./examples/recovery recover | grep -Fx 'journal: verified 3 events; final state: old'
       - name: Build and verify public release candidate
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |

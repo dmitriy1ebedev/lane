@@ -17,3 +17,19 @@ refuses unsafe transitions.
 
 These helpers perform no I/O and apply nothing. They are safe to use in public
 tests with example names; real operations, evidence and secrets stay private.
+
+## Walk through success and recovery
+
+From a clean checkout, run both paths against an in-memory fake driver:
+
+```sh
+go run ./examples/recovery success
+go run ./examples/recovery recover
+```
+
+Both show the preview, pass preflight using fixture evidence, arm recovery
+before applying and verify the resulting journal. The success path verifies
+the new state and disarms the ticket. The recovery path deliberately leaves a
+mixed state, reconciles it to `RESTORE_OLD`, and checks that the old state was
+restored. The journal and deadline exist only in the simulation. The example
+does not demonstrate independent live rollback or durable host recovery.
