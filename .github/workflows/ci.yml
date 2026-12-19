@@ -70,6 +70,13 @@ jobs:
           printf '%s\n' "$git_sha" > "$base/package/SOURCE_REVISION"
           tar -czf "$RUNNER_TEMP/lane-bundle/lane-linux.tar.gz" -C "$base/package" lane SOURCE_REVISION
           cd "$RUNNER_TEMP/lane-bundle"
+          for archive in lane-linux.tar.gz lane-linux-arm64.tar.gz lane-windows-amd64.tar.gz lane-darwin-amd64.tar.gz lane-darwin-arm64.tar.gz; do
+            binary=lane
+            if [ "$archive" = lane-windows-amd64.tar.gz ]; then binary=lane.exe; fi
+            members="$(tar -tzf "$archive" | sort)"
+            test "$members" = "$(printf '%s\n' SOURCE_REVISION "$binary" | sort)"
+            test "$(tar -xOzf "$archive" SOURCE_REVISION)" = "$GITHUB_SHA"
+          done
           sha256sum lane-*.tar.gz > SHA256SUMS
           sha256sum -c SHA256SUMS
       - name: Publish public release candidate
