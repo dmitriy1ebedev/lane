@@ -42,5 +42,20 @@ and the explicit action and target. The approval provider sees all of that
 context. An absent provider, refusal, cancellation or expiry stops the
 operation before execution. The session and plan deadlines are checked again
 after approval. The callback remains responsible for durable transaction
-execution, idempotency and recovery. The core does not authenticate operators
-or supply a device approval provider.
+execution, idempotency and recovery.
+
+### Authenticated sessions and device signatures
+
+An embedding application supplies an identity backend to
+`NewOperatorSessions`. After authentication, `Login` issues an opaque bearer
+credential. The bounded session store retains only its digest and forgets
+all sessions on restart. Use `Execute` or `ReservationPlan.ApplyAuthenticated`
+to resolve the bearer and recheck expiry and revocation after approval.
+The application owns credential transport and authentication rate limits.
+
+Enroll an operator's public key with `NewSignedDeviceApproval` and supply
+an `ApprovalDevice` transport. The device displays the request and signs
+`SigningBytes` only after consent. Each request includes a fresh nonce and
+binds the session, operator, action, target and plan. An invalid or replayed
+signature cannot approve a different challenge. Enrollment, trusted device
+UI and key lifecycle belong to the embedding application.

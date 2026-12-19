@@ -2,7 +2,13 @@ package transaction
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"sync"
 	"time"
 )
 
@@ -80,4 +86,159 @@ func WithApproval(ctx context.Context, now func() time.Time, session OperatorSes
 		return errors.New("protected plan expired")
 	}
 	return execute(ctx, plan)
+}
+
+// OperatorAuthenticator verifies credentials against the embedding application's
+// identity system and returns the canonical operator identity.
+type OperatorAuthenticator interface {
+	AuthenticateOperator(context.Context, string, string) (string, error)
+}
+
+// OperatorSessions keeps short-lived, revocable sessions in this process.
+// Only token digests are retained. The embedding application owns credential
+// transport, authentication rate limits and authorization to use this store.
+type OperatorSessions struct {
+	mu       sync.Mutex
+	sessions map[[32]byte]OperatorSession
+	auth     OperatorAuthenticator
+	now      func() time.Time
+	ttl      time.Duration
+	capacity int
+}
+
+func NewOperatorSessions(auth OperatorAuthenticator, now func() time.Time, ttl time.Duration, capacity int) (*OperatorSessions, error) {
+	if auth == nil || now == nil || ttl <= 0 || capacity < 1 {
+		return nil, errors.New("invalid operator session configuration")
+	}
+	return &OperatorSessions{sessions: make(map[[32]byte]OperatorSession), auth: auth, now: now, ttl: ttl, capacity: capacity}, nil
+}
+
+// Login authenticates first and returns a bearer credential only once.
+func (s *OperatorSessions) Login(ctx context.Context, identity, credential string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	operator, err := s.auth.AuthenticateOperator(ctx, identity, credential)
+	if err != nil || operator == "" {
+		return "", errors.New("operator authentication failed")
+	}
+	var randomBytes [48]byte
+	if _, err := rand.Read(randomBytes[:]); err != nil {
+		return "", err
+	}
+	bearer := base64.RawURLEncoding.EncodeToString(randomBytes[:32])
+	id := base64.RawURLEncoding.EncodeToString(randomBytes[32:])
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	at := s.now()
+	for digest, session := range s.sessions {
+		if !at.Before(session.ExpiresAt) {
+			delete(s.sessions, digest)
+		}
+	}
+	if len(s.sessions) >= s.capacity {
+		return "", errors.New("operator session capacity reached")
+	}
+	s.sessions[sha256.Sum256([]byte(bearer))] = OperatorSession{ID: id, Operator: operator, ExpiresAt: at.Add(s.ttl)}
+	return bearer, nil
+}
+
+func (s *OperatorSessions) session(bearer string) (OperatorSession, error) {
+	if s == nil || len(bearer) != base64.RawURLEncoding.EncodedLen(32) {
+		return OperatorSession{}, ErrSessionExpired
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	session, ok := s.sessions[sha256.Sum256([]byte(bearer))]
+	if !ok || !s.now().Before(session.ExpiresAt) {
+		return OperatorSession{}, ErrSessionExpired
+	}
+	return session, nil
+}
+
+func (s *OperatorSessions) Revoke(bearer string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.sessions, sha256.Sum256([]byte(bearer)))
+}
+
+// Execute resolves the bearer internally and rechecks revocation after approval,
+// before invoking the operation. Revocation does not interrupt an admitted write.
+func (s *OperatorSessions) Execute(ctx context.Context, bearer string, provider ApprovalProvider,
+	action, target string, plan Plan, execute func(context.Context, Plan) error,
+) error {
+	if execute == nil {
+		return errors.New("missing protected operation")
+	}
+	session, err := s.session(bearer)
+	if err != nil {
+		return err
+	}
+	return WithApproval(ctx, s.now, session, provider, action, target, plan, func(ctx context.Context, approved Plan) error {
+		current, err := s.session(bearer)
+		if err != nil || current != session {
+			return ErrSessionExpired
+		}
+		return execute(ctx, approved)
+	})
+}
+
+// DeviceApprovalChallenge carries the exact request and a fresh nonce. A
+// trusted device must show the change and sign only after explicit approval.
+type DeviceApprovalChallenge struct {
+	Request ApprovalRequest
+	Nonce   [32]byte
+}
+
+// SigningBytes is the canonical, domain-separated payload for the device.
+func (c DeviceApprovalChallenge) SigningBytes() ([]byte, error) {
+	return json.Marshal(struct {
+		Domain    string
+		Challenge DeviceApprovalChallenge
+	}{"lane-device-approval-v1", c})
+}
+
+// ApprovalDevice transports one challenge to an enrolled device. A refusal
+// returns an empty signature; private keys remain on the device.
+type ApprovalDevice interface {
+	RequestSignature(context.Context, DeviceApprovalChallenge) ([]byte, error)
+}
+
+// SignedDeviceApproval binds verification to one operator and enrolled key.
+type SignedDeviceApproval struct {
+	operator string
+	key      ed25519.PublicKey
+	device   ApprovalDevice
+}
+
+func NewSignedDeviceApproval(operator string, key ed25519.PublicKey, device ApprovalDevice) (*SignedDeviceApproval, error) {
+	if operator == "" || len(key) != ed25519.PublicKeySize || device == nil {
+		return nil, errors.New("invalid approval device enrollment")
+	}
+	return &SignedDeviceApproval{operator: operator, key: append(ed25519.PublicKey(nil), key...), device: device}, nil
+}
+
+func (p *SignedDeviceApproval) Approve(ctx context.Context, request ApprovalRequest) (bool, error) {
+	if p == nil || p.device == nil {
+		return false, ErrApprovalUnavailable
+	}
+	if request.Operator != p.operator {
+		return false, nil
+	}
+	challenge := DeviceApprovalChallenge{Request: request}
+	if _, err := rand.Read(challenge.Nonce[:]); err != nil {
+		return false, err
+	}
+	payload, err := challenge.SigningBytes()
+	if err != nil {
+		return false, err
+	}
+	signature, err := p.device.RequestSignature(ctx, challenge)
+	if err != nil {
+		return false, err
+	}
+	return ed25519.Verify(p.key, payload, signature), nil
 }

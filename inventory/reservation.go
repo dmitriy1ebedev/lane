@@ -78,11 +78,24 @@ type ReservationReceipt struct {
 }
 
 func (p *ReservationPlan) Apply(ctx context.Context, now func() time.Time, session transaction.OperatorSession, provider transaction.ApprovalProvider) (ReservationReceipt, error) {
+	return p.apply(ctx, func(ctx context.Context, action, target string, plan transaction.Plan, execute func(context.Context, transaction.Plan) error) error {
+		return transaction.WithApproval(ctx, now, session, provider, action, target, plan, execute)
+	})
+}
+
+// ApplyAuthenticated resolves an operator bearer at the point of mutation.
+func (p *ReservationPlan) ApplyAuthenticated(ctx context.Context, sessions *transaction.OperatorSessions, bearer string, provider transaction.ApprovalProvider) (ReservationReceipt, error) {
+	return p.apply(ctx, func(ctx context.Context, action, target string, plan transaction.Plan, execute func(context.Context, transaction.Plan) error) error {
+		return sessions.Execute(ctx, bearer, provider, action, target, plan, execute)
+	})
+}
+
+func (p *ReservationPlan) apply(ctx context.Context, approve func(context.Context, string, string, transaction.Plan, func(context.Context, transaction.Plan) error) error) (ReservationReceipt, error) {
 	var receipt ReservationReceipt
 	if p == nil || p.driver == nil {
 		return receipt, ErrReservationUnsupported
 	}
-	err := transaction.WithApproval(ctx, now, session, provider, "dhcp reservation", p.target, p.approval, func(ctx context.Context, _ transaction.Plan) error {
+	err := approve(ctx, "dhcp reservation", p.target, p.approval, func(ctx context.Context, _ transaction.Plan) error {
 		state, err := p.driver.StoreReservation(ctx, p.device, p.before.Revision, p.after)
 		if err != nil {
 			return err

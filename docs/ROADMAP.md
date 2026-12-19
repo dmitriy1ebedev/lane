@@ -26,7 +26,7 @@ The workflows under Available today are implemented and demonstrable with synthe
 - **Extensions:** driver and module registries, explicit capabilities, and a
   [module author guide](MODULE_AUTHOR_GUIDE.md) with a working example.
 - [Runnable module example](MODULE_AUTHOR_GUIDE.md#run-the-example).
-- [Operator approval gate](TRANSACTIONS.md#operator-approval) for prepared plans and authenticated sessions.
+- [Authenticated operator sessions and signed device approvals](TRANSACTIONS.md#authenticated-sessions-and-device-signatures) for protected reservation plans.
 - [Revision-guarded DHCP reservation and rollback plans](INVENTORY.md#dhcp-reservation-plans) for opt-in drivers.
 - [Driver observation relay and resumable watch](INVENTORY.md#driver-observations-and-reservation-watch), verified together with the reservation and rollback workflow.
 - [Compatibility policy](COMPATIBILITY.md).
@@ -38,9 +38,8 @@ These are the gaps between the toolkit above and the complete Lane workflows.
 Finish these before starting the final native-app phase. Verify each workflow
 with synthetic inputs and a clean public export.
 
-1. **Operator sessions and approval.** Integrate the gate with an authenticated
-   session store and a real device approval provider, then verify the protected
-   workflow end to end.
+1. **Approval device integration.** Connect an enrolled physical device and
+   verify the protected workflow through its trusted approval UI.
 2. **Guest access end to end.** Wire the current zone and quota decisions into
    guest proxy and PAC workflows. Verify destination isolation and quota
    accounting together, including denied requests and concurrent use.

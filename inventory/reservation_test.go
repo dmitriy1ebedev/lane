@@ -2,6 +2,7 @@ package inventory
 
 import (
 	"context"
+	"crypto/ed25519"
 	"errors"
 	"net/netip"
 	"testing"
@@ -160,5 +161,91 @@ func TestReservationAndDriverObservationWatch(t *testing.T) {
 	}
 	if _, err := relay.Watch(ctx, 0, 1); !errors.Is(err, ErrEventCursor) {
 		t.Fatalf("expired local cursor: %v", err)
+	}
+}
+
+type exampleAuthenticator struct{}
+
+func (exampleAuthenticator) AuthenticateOperator(_ context.Context, identity, credential string) (string, error) {
+	if identity != "example-operator" || credential != "example-proof" {
+		return "", errors.New("invalid credentials")
+	}
+	return identity, nil
+}
+
+type exampleApprovalDevice func(transaction.DeviceApprovalChallenge) ([]byte, error)
+
+func (f exampleApprovalDevice) RequestSignature(_ context.Context, c transaction.DeviceApprovalChallenge) ([]byte, error) {
+	return f(c)
+}
+
+func TestAuthenticatedReservationWithSignedDevice(t *testing.T) {
+	ctx := context.Background()
+	at := time.Unix(60, 0)
+	sessions, err := transaction.NewOperatorSessions(exampleAuthenticator{}, func() time.Time { return at }, time.Minute, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sessions.Login(ctx, "example-operator", "wrong-proof"); err == nil {
+		t.Fatal("invalid credentials accepted")
+	}
+	bearer, err := sessions.Login(ctx, "example-operator", "example-proof")
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, signer, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var previous []byte
+	replay, revoke := false, false
+	device := exampleApprovalDevice(func(challenge transaction.DeviceApprovalChallenge) ([]byte, error) {
+		if replay {
+			return previous, nil
+		}
+		if revoke {
+			sessions.Revoke(bearer)
+		}
+		payload, err := challenge.SigningBytes()
+		if err != nil {
+			return nil, err
+		}
+		previous = ed25519.Sign(signer, payload)
+		return previous, nil
+	})
+	provider, err := transaction.NewSignedDeviceApproval("example-operator", key, device)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &reservationFixture{state: ReservationState{Revision: "initial"}}
+	deadline := at.Add(time.Minute)
+	ip := netip.MustParseAddr("192.0.2.15")
+	plan, err := PrepareReservation(ctx, f, "example-router", "example-device", "apply", ip, deadline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt, err := plan.ApplyAuthenticated(ctx, sessions, bearer, provider)
+	if err != nil || f.writes != 1 || f.state.Address != ip {
+		t.Fatalf("approved apply: %v, writes: %d", err, f.writes)
+	}
+	replay = true
+	if _, err := plan.ApplyAuthenticated(ctx, sessions, bearer, provider); !errors.Is(err, transaction.ErrApprovalDenied) {
+		t.Fatalf("signature replay: %v", err)
+	}
+	inverse, err := receipt.PrepareRollback("rollback", deadline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replay, revoke = false, true
+	if _, err := inverse.ApplyAuthenticated(ctx, sessions, bearer, provider); !errors.Is(err, transaction.ErrSessionExpired) || f.writes != 1 {
+		t.Fatalf("revoked while approving: %v, writes: %d", err, f.writes)
+	}
+	bearer, err = sessions.Login(ctx, "example-operator", "example-proof")
+	if err != nil {
+		t.Fatal(err)
+	}
+	revoke = false
+	if _, err := inverse.ApplyAuthenticated(ctx, sessions, bearer, provider); err != nil || f.writes != 2 || f.state.Address.IsValid() {
+		t.Fatalf("approved rollback: %v, writes: %d", err, f.writes)
 	}
 }
