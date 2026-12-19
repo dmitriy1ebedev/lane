@@ -32,7 +32,7 @@ saved-data workflows and reports unavailable sources when no overlay is attached
 From the repository root, with the Go version specified in [go.mod](go.mod):
 
 ```sh
-go build -o lane ./cmd/lane
+go build -buildvcs=false -o lane ./cmd/lane
 ./lane version
 ./lane status
 ```

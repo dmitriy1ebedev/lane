@@ -31,7 +31,7 @@ Lane объединяет инвентаризацию устройств, пр�
 Из корня репозитория, с версией Go из [go.mod](go.mod):
 
 ```sh
-go build -o lane ./cmd/lane
+go build -buildvcs=false -o lane ./cmd/lane
 ./lane version
 ./lane status
 ```
