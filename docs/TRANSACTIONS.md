@@ -70,3 +70,9 @@ receives a JSON `DeviceApprovalChallenge` in a POST. Return 204 on refusal, or
 approval. Private keys stay on the device. Redirects fail closed, and the
 caller context and plan deadline bound the request. The loopback TLS test
 verifies the wire contract; physical-device UI acceptance is separate.
+
+On the device, `NewDeviceApprovalHandler` validates the request and its
+deadline before invoking the local prompt/signing adapter. Mount the handler
+on a TLS listener and supply an authenticator for the calling Lane instance.
+The full TLS round-trip test covers a signed operation, operator refusal, and
+a rejected caller that never reaches the prompt.

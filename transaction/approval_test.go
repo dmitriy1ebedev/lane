@@ -127,3 +127,76 @@ func TestHTTPSApprovalDevice(t *testing.T) {
 		})
 	}
 }
+
+type fixtureApprovalDevice func(context.Context, DeviceApprovalChallenge) ([]byte, error)
+
+func (f fixtureApprovalDevice) RequestSignature(ctx context.Context, c DeviceApprovalChallenge) ([]byte, error) {
+	return f(ctx, c)
+}
+
+func TestProtectedOperationThroughHTTPSDeviceHandler(t *testing.T) {
+	key, secret, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := OperatorSession{ID: "example-session", Operator: "example-operator", ExpiresAt: time.Now().Add(time.Minute)}
+	plan := Plan{ID: "example", Before: "before", After: "after", Deadline: session.ExpiresAt, State: Prepared}
+	for _, tc := range []struct {
+		name          string
+		trusted, sign bool
+		want          error
+	}{
+		{"approved", true, true, nil},
+		{"operator refused", true, false, ErrApprovalDenied},
+		{"untrusted caller", false, false, ErrApprovalUnavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prompts := make(chan ApprovalRequest, 1)
+			device := fixtureApprovalDevice(func(_ context.Context, c DeviceApprovalChallenge) ([]byte, error) {
+				prompts <- c.Request
+				if !tc.sign {
+					return nil, nil
+				}
+				payload, err := c.SigningBytes()
+				if err != nil {
+					return nil, err
+				}
+				return ed25519.Sign(secret, payload), nil
+			})
+			handler, err := NewDeviceApprovalHandler(func(*http.Request) bool { return tc.trusted }, device)
+			if err != nil {
+				t.Fatal(err)
+			}
+			server := httptest.NewTLSServer(handler)
+			defer server.Close()
+			transport, err := NewHTTPSApprovalDevice(server.URL, server.Client().Transport)
+			if err != nil {
+				t.Fatal(err)
+			}
+			provider, err := NewSignedDeviceApproval(session.Operator, key, transport)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ran := false
+			err = WithApproval(context.Background(), time.Now, session, provider, "reserve", "example-device", plan,
+				func(_ context.Context, got Plan) error {
+					ran = got.ID == plan.ID
+					return nil
+				})
+			if !errors.Is(err, tc.want) || ran != tc.sign {
+				t.Fatalf("operation ran = %v, error = %v; want %v", ran, err, tc.want)
+			}
+			select {
+			case got := <-prompts:
+				if !tc.trusted || got.SessionID != session.ID || got.Operator != session.Operator ||
+					got.Action != "reserve" || got.Target != "example-device" || got.Plan.ID != plan.ID {
+					t.Fatalf("unexpected prompt: %+v", got)
+				}
+			default:
+				if tc.trusted {
+					t.Fatal("trusted request did not reach device")
+				}
+			}
+		})
+	}
+}

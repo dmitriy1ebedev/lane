@@ -313,3 +313,57 @@ func (d *HTTPSApprovalDevice) RequestSignature(ctx context.Context, challenge De
 	}
 	return signature, ctx.Err()
 }
+
+// NewDeviceApprovalHandler implements the receiving side of the HTTPS approval
+// protocol. authenticate verifies the calling Lane instance; device owns the
+// trusted prompt and key and must return an empty signature on refusal.
+func NewDeviceApprovalHandler(authenticate func(*http.Request) bool, device ApprovalDevice) (http.Handler, error) {
+	if authenticate == nil || device == nil {
+		return nil, errors.New("approval handler requires caller authentication and a device")
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if r.Method != http.MethodPost {
+			w.Header().Set("Allow", http.MethodPost)
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		if r.TLS == nil || !authenticate(r) {
+			http.Error(w, "approval caller denied", http.StatusForbidden)
+			return
+		}
+		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
+		decoder.DisallowUnknownFields()
+		var challenge DeviceApprovalChallenge
+		if err := decoder.Decode(&challenge); err != nil || decoder.Decode(new(any)) != io.EOF {
+			http.Error(w, "invalid approval challenge", http.StatusBadRequest)
+			return
+		}
+		req := challenge.Request
+		if req.Operator == "" || req.SessionID == "" || req.Action == "" || req.Target == "" ||
+			challenge.Nonce == ([32]byte{}) || req.Plan.State != Prepared || req.Plan.Validate() != nil {
+			http.Error(w, "invalid protected operation", http.StatusBadRequest)
+			return
+		}
+		ctx, cancel := context.WithDeadline(r.Context(), req.Plan.Deadline)
+		defer cancel()
+		if ctx.Err() != nil {
+			http.Error(w, "approval challenge expired", http.StatusRequestTimeout)
+			return
+		}
+		signature, err := device.RequestSignature(ctx, challenge)
+		switch {
+		case ctx.Err() != nil:
+			http.Error(w, "approval challenge expired", http.StatusRequestTimeout)
+		case err != nil:
+			http.Error(w, "approval unavailable", http.StatusServiceUnavailable)
+		case len(signature) == 0:
+			w.WriteHeader(http.StatusNoContent)
+		case len(signature) != ed25519.SignatureSize:
+			http.Error(w, "invalid device response", http.StatusServiceUnavailable)
+		default:
+			w.Header().Set("Content-Type", "application/octet-stream")
+			_, _ = w.Write(signature)
+		}
+	}), nil
+}

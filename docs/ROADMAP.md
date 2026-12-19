@@ -41,8 +41,8 @@ These are the gaps between the toolkit above and the complete Lane workflows.
 Finish these before starting the final native-app phase. Verify each workflow
 with synthetic inputs and a clean public export.
 
-1. **Approval device integration.** The HTTPS challenge transport is verified
-   with a synthetic TLS endpoint. Connect an enrolled physical device and
+1. **Approval device integration.** Both sides of the HTTPS approval protocol
+   are verified together with a synthetic prompt and guarded operation. Connect an enrolled physical device and
    verify the protected workflow through its trusted approval UI.
 
 ## Contribute
