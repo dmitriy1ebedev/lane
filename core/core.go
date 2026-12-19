@@ -502,6 +502,10 @@ func runOfflineDiagnostics(ctx context.Context, args []string, stdout, stderr io
 		return writeCommandError(stdout, stderr, err)
 	}
 
+	return writeJSON(stdout, stderr, savedDiagnostics(saved))
+}
+
+func savedDiagnostics(saved *savedSnapshot) map[string]any {
 	devices := saved.Inventory.Devices
 	unavailable := append([]string{}, saved.Unavailable...)
 	unavailable = append(unavailable, saved.Inventory.Unavailable...)
@@ -517,11 +521,11 @@ func runOfflineDiagnostics(ctx context.Context, args []string, stdout, stderr io
 		counts[savedHealthState(report)]++
 	}
 	slices.Sort(unavailable)
-	return writeJSON(stdout, stderr, map[string]any{
+	return map[string]any{
 		"ok": true, "version": saved.Version, "devices": devices,
 		"health": counts, "unavailable": slices.Compact(unavailable),
 		"actual_mutation": false,
-	})
+	}
 }
 
 type snapshotChange struct {

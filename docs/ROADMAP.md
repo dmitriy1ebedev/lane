@@ -9,6 +9,7 @@ The workflows under Available today are implemented and demonstrable with synthe
 
 ## Available today
 
+- [Read-only HTTP API and web shell](STATUS.md#read-only-http-api-and-web-shell) for saved observations.
 - [Read-only HTML overview](STATUS.md#read-only-html-overview).
 - [Plan and recovery walkthrough](TRANSACTIONS.md#walk-through-success-and-recovery).
 - [Offline diagnostics from saved snapshots](STATUS.md#offline-diagnostics).
@@ -34,21 +35,18 @@ These are the gaps between the toolkit above and the complete Lane workflows.
 Finish these before starting the final native-app phase. Verify each workflow
 with synthetic inputs and a clean public export.
 
-1. **Read-only API and web shell.** Serve the same versioned snapshot and
-   diagnostics used by the CLI. Verify API/CLI parity and make missing sources
-   visible in the web view.
-2. **Operator sessions and approval.** Add explicit session expiry and an
+1. **Operator sessions and approval.** Add explicit session expiry and an
    approval-provider interface. Require approval before protected operations;
    test expired, denied and unavailable approvals. A real device approval
    provider has separate integration acceptance.
-3. **Device management and operator events.** Add a driver-neutral DHCP
+2. **Device management and operator events.** Add a driver-neutral DHCP
    reservation workflow over the existing plan and recovery primitives, and a
    publication/watch contract for device events. Verify unsupported operations,
    recovery and watch resumption with a fake driver.
-4. **Guest access end to end.** Wire the current zone and quota decisions into
+3. **Guest access end to end.** Wire the current zone and quota decisions into
    guest proxy and PAC workflows. Verify destination isolation and quota
    accounting together, including denied requests and concurrent use.
-5. **Install, rollback and service integration.** Exercise install and rollback
+4. **Install, rollback and service integration.** Exercise install and rollback
    with the existing release metadata in an isolated root. Demonstrate service
    links and health reporting with a caller-configured Home Assistant fixture.
 

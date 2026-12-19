@@ -9,7 +9,6 @@
 [![CI](https://github.com/dmitriy1ebedev/lane/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dmitriy1ebedev/lane/actions/workflows/ci.yml)
 [![Public audit](https://github.com/dmitriy1ebedev/lane/actions/workflows/public-audit.yml/badge.svg?branch=main)](https://github.com/dmitriy1ebedev/lane/actions/workflows/public-audit.yml)
 [![Go version](https://img.shields.io/github/go-mod/go-version/dmitriy1ebedev/lane?style=flat-square)](go.mod)
-[![GitHub stars](https://img.shields.io/github/stars/dmitriy1ebedev/lane?style=flat-square)](https://github.com/dmitriy1ebedev/lane/stargazers)
 
 </div>
 
@@ -23,7 +22,7 @@ saved-data workflows and reports unavailable sources when no overlay is attached
 ## What you can do today
 
 - [Build and compare DNS plans](docs/DNS.md#first-run-plan-and-compare-dns-records) from local files.
-- [Diagnose and compare saved status snapshots](docs/STATUS.md) or generate a read-only HTML overview.
+- [Diagnose and compare saved status snapshots](docs/STATUS.md) or serve the [read-only web overview and API](docs/STATUS.md#read-only-http-api-and-web-shell).
 - [Build incident timelines](#offline-incident-timeline) and [walk through recovery](docs/TRANSACTIONS.md#walk-through-success-and-recovery).
 - [Write a module](docs/MODULE_AUTHOR_GUIDE.md) and check a read-only driver against the public contract.
 

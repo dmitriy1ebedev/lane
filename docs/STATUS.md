@@ -102,3 +102,17 @@ notes. Missing observation lists and probe outcomes are shown as unavailable;
 an incident without a recovery timestamp is shown as recovery unknown. The
 page is static HTML: it starts no server and includes no scripts, live requests,
 credentials or controls. Keep rendered reports containing real data private.
+
+## Read-only HTTP API and web shell
+
+Embed `core.NewReadOnlyHandler(ctx, snapshotPath, incidentsPath)` with the same
+local files used by `lane overview`. It validates and loads both files before
+returning the handler. Mount it at the root of an operator-controlled HTTP
+server; the caller owns the listener and access control. Requests never read
+files or trigger probes or changes. To refresh the data, construct a new handler.
+
+- `GET /` renders the overview, including unavailable observations.
+- `GET /api/v1/snapshot` returns the saved snapshot as JSON.
+- `GET /api/v1/diagnostics` returns the same JSON report as `lane diagnose`.
+
+These routes also support HEAD. Responses are marked no-store.

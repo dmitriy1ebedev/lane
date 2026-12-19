@@ -44,6 +44,14 @@ func runOverview(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	if err != nil {
 		return writeCommandError(stdout, stderr, err)
 	}
+	if err := renderOverview(stdout, snapshot, timeline); err != nil {
+		fmt.Fprintln(stderr, "overview:", err)
+		return 1
+	}
+	return 0
+}
+
+func renderOverview(out io.Writer, snapshot *savedSnapshot, timeline []incidents.TimelineEntry) error {
 	type outcome struct{ ID, State string }
 	view := struct {
 		Snapshot                      *savedSnapshot
@@ -62,9 +70,5 @@ func runOverview(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	for _, group := range [][]string{snapshot.Unavailable, snapshot.Inventory.Unavailable, snapshot.Health.Unavailable, snapshot.Host.Unavailable} {
 		view.Unavailable = append(view.Unavailable, group...)
 	}
-	if err := overviewPage.Execute(stdout, view); err != nil {
-		fmt.Fprintln(stderr, "overview:", err)
-		return 1
-	}
-	return 0
+	return overviewPage.Execute(out, view)
 }
