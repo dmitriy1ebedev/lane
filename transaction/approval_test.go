@@ -148,9 +148,21 @@ func TestProtectedOperationThroughHTTPSDeviceHandler(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			prompts := make(chan ApprovalRequest, 1)
-			device, err := NewPromptApprovalDevice(secret, func(_ context.Context, request ApprovalRequest) (bool, error) {
+			decision := "deny\n"
+			if tc.sign {
+				decision = "approve\n"
+			}
+			terminal := &terminalFixture{input: strings.NewReader(decision)}
+			prompt, err := NewTerminalApprovalPrompt(func(context.Context) (io.ReadWriteCloser, error) {
+				return terminal, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			device, err := NewPromptApprovalDevice(secret, func(ctx context.Context, request ApprovalRequest) (bool, error) {
+				approved, err := prompt(ctx, request)
 				prompts <- request
-				return tc.sign, nil
+				return approved, err
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -180,6 +192,9 @@ func TestProtectedOperationThroughHTTPSDeviceHandler(t *testing.T) {
 			}
 			select {
 			case got := <-prompts:
+				if output := terminal.output.String(); !strings.Contains(output, plan.Before) || !strings.Contains(output, plan.After) {
+					t.Fatalf("terminal did not show plan: %q", output)
+				}
 				if !tc.trusted || got.SessionID != session.ID || got.Operator != session.Operator ||
 					got.Action != "reserve" || got.Target != "example-device" || got.Plan.ID != plan.ID {
 					t.Fatalf("unexpected prompt: %+v", got)
