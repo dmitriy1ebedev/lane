@@ -3,7 +3,11 @@ package guest
 import (
 	"context"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"net/netip"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -249,5 +253,87 @@ func TestProxyPACUsesExplicitAddressWithoutFallback(t *testing.T) {
 	}
 	if _, err := ProxyPAC(netip.AddrPort{}); err == nil {
 		t.Fatal("proxy configuration required")
+	}
+}
+
+func TestHTTPProxyClientPath(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Proxy-Authorization") != "" {
+			t.Error("proxy credentials leaked upstream")
+		}
+		switch r.URL.Path {
+		case "/large":
+			_, _ = w.Write([]byte("too large for this budget"))
+		case "/redirect":
+			http.Redirect(w, r, "/ok", http.StatusFound)
+		default:
+			_, _ = w.Write([]byte("ok"))
+		}
+	}))
+	defer upstream.Close()
+	address := netip.MustParseAddrPort(strings.TrimPrefix(upstream.URL, "http://"))
+	service, err := New(NewMemory(), NewUsageMemory(), Policy{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := service.Add(Guest{Name: "guest-a", Enabled: true, DailyMB: 1}); err != nil {
+		t.Fatal(err)
+	}
+	handler, err := service.NewHTTPProxy(map[string]netip.AddrPort{"service.example.test": address},
+		func(r *http.Request) (string, string, error) {
+			if r.Header.Get("Proxy-Authorization") != "fixture" {
+				return "", "", errors.New("missing fixture identity")
+			}
+			return "guest-a", "example-day", nil
+		},
+		func(a netip.AddrPort) Zone {
+			if a == address {
+				return ZonePublic
+			}
+			return ZoneUnknown
+		}, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := httptest.NewServer(handler)
+	defer proxy.Close()
+	proxyURL, err := url.Parse(proxy.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	transport := &http.Transport{Proxy: http.ProxyURL(proxyURL)}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Transport: transport}
+	for _, tc := range []struct {
+		host, path string
+		authorized bool
+		want       int
+	}{
+		{"service.example.test", "/ok", false, 407},
+		{"other.example.test", "/ok", true, 403},
+		{"service.example.test", "/ok", true, 200},
+		{"service.example.test", "/large", true, 502},
+		{"service.example.test", "/redirect", true, 502},
+	} {
+		req, err := http.NewRequest(http.MethodGet, "http://"+tc.host+tc.path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tc.authorized {
+			req.Header.Set("Proxy-Authorization", "fixture")
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil || resp.StatusCode != tc.want || tc.want == 200 && string(data) != "ok" {
+			t.Fatalf("%s%s: %d %q %v; want %d", tc.host, tc.path, resp.StatusCode, data, err, tc.want)
+		}
+	}
+	snapshot, err := service.Snapshot()
+	if err != nil || len(snapshot.Usage) != 1 || snapshot.Usage[0].Bytes != 24 {
+		t.Fatalf("usage = %+v, %v", snapshot.Usage, err)
 	}
 }

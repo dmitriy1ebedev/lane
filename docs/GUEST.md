@@ -2,7 +2,7 @@
 
 `guest/` is the public, driver-neutral model for giving a self-hosted service
 access through a gateway. It contains no IP lists, no DPI engine, no bypass
-policy and no network calls.
+policy. Its optional HTTP proxy handler makes upstream calls only to explicitly configured origins.
 
 ## What the core decides
 
@@ -50,3 +50,13 @@ The connector must not re-resolve or follow redirects.
 An unavailable atomic store or denied request stops dispatch; a failed transfer
 keeps its charge. Use a connector that enforces the admitted budget. Legacy
 `Authorize` remains read-only and is not sufficient for concurrent admission.
+
+## Authenticated HTTP proxy
+
+`Service.NewHTTPProxy` returns a handler for an embedding server. Supply the
+authenticated guest and accounting day from trusted server state, an explicit
+origin-to-address mapping, a destination classifier and a bounded response-body
+budget. Configure clients with `ProxyPAC` or their explicit HTTP proxy setting.
+The handler supports HTTP GET with no body. It rejects tunnels, redirects and
+unmapped origins and does not forward client headers or upstream headers.
+The embedding server owns the listener, authentication and TLS configuration.

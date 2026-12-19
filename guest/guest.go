@@ -9,13 +9,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"math"
+	"net"
+	"net/http"
 	"net/netip"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
@@ -511,4 +515,85 @@ func ProxyPAC(proxy netip.AddrPort) (string, error) {
 		return "", errors.New("guest: valid proxy address required")
 	}
 	return "function FindProxyForURL(url, host) { return " + strconv.Quote("PROXY "+proxy.String()) + "; }\n", nil
+}
+
+// ProxyIdentity supplies an authenticated guest and a trusted accounting bucket.
+type ProxyIdentity func(*http.Request) (guest, day string, err error)
+
+// NewHTTPProxy serves authenticated HTTP GETs to explicitly mapped origins.
+// The budget counts response body bytes; requests with bodies and tunnels are
+// unsupported. The embedding server owns listener security and authentication.
+func (s *Service) NewHTTPProxy(origins map[string]netip.AddrPort, identify ProxyIdentity,
+	classify DestinationPolicy, budget int64,
+) (http.Handler, error) {
+	if identify == nil || classify == nil || len(origins) == 0 || budget <= 0 || budget > 8<<20 {
+		return nil, errors.New("guest: proxy requires origins, identity, policy and a bounded response budget")
+	}
+	routes := make(map[string]netip.AddrPort, len(origins))
+	for host, target := range origins {
+		if host == "" || !target.IsValid() || target.Port() == 0 || target.Addr().Zone() != "" ||
+			target.Addr().IsUnspecified() || target.Addr().IsMulticast() {
+			return nil, errors.New("guest: invalid proxy route")
+		}
+		routes[host] = target
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		name, day, err := identify(r)
+		if err != nil {
+			http.Error(w, "proxy authentication required", http.StatusProxyAuthRequired)
+			return
+		}
+		target, ok := routes[r.URL.Host]
+		if !ok || r.Method != http.MethodGet || r.URL.Scheme != "http" || r.URL.User != nil ||
+			r.ContentLength != 0 || len(r.TransferEncoding) != 0 || r.URL.Opaque != "" {
+			http.Error(w, "proxy request denied", http.StatusForbidden)
+			return
+		}
+
+		ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+		defer cancel()
+		req := Request{Guest: name, Day: day, Bytes: budget}
+		var payload []byte
+		decision, err := s.ForwardTransfer(ctx, req, target, classify,
+			func(ctx context.Context, address netip.AddrPort, maxBytes int64) error {
+				upstream, err := http.NewRequestWithContext(ctx, http.MethodGet, r.URL.String(), nil)
+				if err != nil {
+					return err
+				}
+				// Dial exactly the admitted address; never consult DNS or proxy settings.
+				var dialer net.Dialer
+				transport := &http.Transport{
+					DisableKeepAlives:      true,
+					DisableCompression:     true,
+					MaxResponseHeaderBytes: 32 << 10,
+					DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
+						return dialer.DialContext(ctx, network, address.String())
+					},
+				}
+				resp, err := transport.RoundTrip(upstream)
+				if err != nil {
+					return err
+				}
+				defer resp.Body.Close()
+				if resp.StatusCode != http.StatusOK || resp.ContentLength > maxBytes {
+					return errors.New("guest: upstream response rejected")
+				}
+				payload, err = io.ReadAll(io.LimitReader(resp.Body, maxBytes))
+				if err == nil && int64(len(payload)) == maxBytes && resp.ContentLength != maxBytes {
+					return errors.New("guest: upstream body length cannot be verified within budget")
+				}
+				return err
+			})
+		switch {
+		case err != nil:
+			http.Error(w, "proxy unavailable", http.StatusBadGateway)
+		case !decision.Allowed:
+			http.Error(w, "proxy request denied", http.StatusForbidden)
+		default:
+			w.Header().Set("Content-Type", "application/octet-stream")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			w.Header().Set("Cache-Control", "no-store")
+			_, _ = w.Write(payload)
+		}
+	}), nil
 }
