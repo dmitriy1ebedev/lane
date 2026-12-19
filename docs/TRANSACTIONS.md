@@ -59,3 +59,14 @@ an `ApprovalDevice` transport. The device displays the request and signs
 binds the session, operator, action, target and plan. An invalid or replayed
 signature cannot approve a different challenge. Enrollment, trusted device
 UI and key lifecycle belong to the embedding application.
+
+### HTTPS device transport
+
+`NewHTTPSApprovalDevice` connects the verifier to an explicitly enrolled HTTPS
+endpoint. Supply a transport that verifies the device identity; the device must
+authenticate the requesting Lane instance before presenting a prompt. It
+receives a JSON `DeviceApprovalChallenge` in a POST. Return 204 on refusal, or
+200 with the raw signature of `challenge.SigningBytes()` after explicit user
+approval. Private keys stay on the device. Redirects fail closed, and the
+caller context and plan deadline bound the request. The loopback TLS test
+verifies the wire contract; physical-device UI acceptance is separate.

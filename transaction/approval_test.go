@@ -2,7 +2,11 @@ package transaction
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 )
@@ -61,6 +65,64 @@ func TestWithApproval(t *testing.T) {
 			})
 			if !errors.Is(err, tc.want) || (tc.want == nil && called != 1) || (tc.want != nil && called != 0) {
 				t.Fatalf("error %v, calls %d; wanted %v", err, called, tc.want)
+			}
+		})
+	}
+}
+
+func TestHTTPSApprovalDevice(t *testing.T) {
+	key, secret, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/deny":
+			w.WriteHeader(http.StatusNoContent)
+			return
+		case "/redirect":
+			http.Redirect(w, r, "/approve", http.StatusTemporaryRedirect)
+			return
+		case "/oversized":
+			_, _ = w.Write(make([]byte, ed25519.SignatureSize+1))
+			return
+		}
+		var challenge DeviceApprovalChallenge
+		if err := json.NewDecoder(r.Body).Decode(&challenge); err != nil {
+			http.Error(w, "bad fixture request", http.StatusBadRequest)
+			return
+		}
+		payload, err := challenge.SigningBytes()
+		if err != nil {
+			http.Error(w, "bad fixture challenge", http.StatusBadRequest)
+			return
+		}
+		_, _ = w.Write(ed25519.Sign(secret, payload))
+	}))
+	defer server.Close()
+	request := ApprovalRequest{Operator: "operator-a", Plan: Plan{Deadline: time.Now().Add(time.Minute)}}
+	for _, tc := range []struct {
+		path string
+		want bool
+		fail bool
+	}{
+		{"/approve", true, false},
+		{"/deny", false, false},
+		{"/redirect", false, true},
+		{"/oversized", false, true},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			device, err := NewHTTPSApprovalDevice(server.URL+tc.path, server.Client().Transport)
+			if err != nil {
+				t.Fatal(err)
+			}
+			provider, err := NewSignedDeviceApproval(request.Operator, key, device)
+			if err != nil {
+				t.Fatal(err)
+			}
+			approved, err := provider.Approve(context.Background(), request)
+			if approved != tc.want || (err != nil) != tc.fail {
+				t.Fatalf("approved = %v, error = %v", approved, err)
 			}
 		})
 	}

@@ -1,6 +1,7 @@
 package transaction
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -8,6 +9,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+	"net/url"
 	"sync"
 	"time"
 )
@@ -241,4 +245,71 @@ func (p *SignedDeviceApproval) Approve(ctx context.Context, request ApprovalRequ
 		return false, err
 	}
 	return ed25519.Verify(p.key, payload, signature), nil
+}
+
+// HTTPSApprovalDevice sends a challenge to one explicitly configured device
+// endpoint. The supplied transport must authenticate that endpoint and may
+// authenticate Lane to the device (for example with mutually authenticated TLS).
+type HTTPSApprovalDevice struct {
+	endpoint string
+	client   http.Client
+}
+
+func NewHTTPSApprovalDevice(endpoint string, transport http.RoundTripper) (*HTTPSApprovalDevice, error) {
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
+		u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || transport == nil {
+		return nil, errors.New("approval device requires an explicit HTTPS endpoint and trusted transport")
+	}
+	return &HTTPSApprovalDevice{
+		endpoint: u.String(),
+		client: http.Client{
+			Transport: transport,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
+	}, nil
+}
+
+// RequestSignature posts JSON and accepts a raw Ed25519 signature or a 204
+// refusal. The caller's deadline governs how long the device can respond.
+func (d *HTTPSApprovalDevice) RequestSignature(ctx context.Context, challenge DeviceApprovalChallenge) ([]byte, error) {
+	if d == nil || d.endpoint == "" {
+		return nil, ErrApprovalUnavailable
+	}
+	ctx, cancel := context.WithDeadline(ctx, challenge.Request.Plan.Deadline)
+	defer cancel()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	payload, err := json.Marshal(challenge)
+	if err != nil {
+		return nil, err
+	}
+	if len(payload) > 64<<10 {
+		return nil, errors.New("approval challenge exceeds size limit")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.endpoint, bytes.NewReader(payload))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := d.client.Do(req)
+	if err != nil {
+		return nil, errors.New("approval device request failed")
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusNoContent:
+		return nil, nil
+	case http.StatusOK:
+	default:
+		return nil, errors.New("approval device returned unexpected status")
+	}
+	signature, err := io.ReadAll(io.LimitReader(resp.Body, ed25519.SignatureSize+1))
+	if err != nil || len(signature) != ed25519.SignatureSize {
+		return nil, errors.New("approval device returned invalid signature length")
+	}
+	return signature, ctx.Err()
 }
