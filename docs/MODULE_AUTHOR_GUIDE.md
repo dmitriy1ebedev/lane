@@ -38,6 +38,19 @@ Its test registers the example into a fresh core, checks `status` output, and
 confirms that the router driver remains explicitly unavailable. No private
 values, network calls or host mutations appear.
 
+## Run the example
+
+From a clean checkout, run:
+
+```sh
+go run ./examples/moduleprovider/cmd/module-demo status
+go run ./cmd/lane status
+```
+
+The first command reports `example-module`; the stock command has no modules.
+Both use the same public command runner and neither selects a router.
+See the [compatibility policy](COMPATIBILITY.md) before publishing extensions.
+
 ## Router drivers
 
 A concrete router driver implements `router.Adapter` and is registered through

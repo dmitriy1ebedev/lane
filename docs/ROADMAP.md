@@ -13,14 +13,6 @@ Everything here should be demonstrable with synthetic fixtures.
 
 The initial offline workflows are listed under [Available today](#available-today).
 
-## Next — make modules easier to build and maintain
-
-| Work | What module authors get | Acceptance |
-| --- | --- | --- |
-| Module author path | A small example that registers a module and exercises it through the public entrypoint. | An author can follow the guide from a clean checkout and run the example without access to another repository. |
-| Compatibility rules | Published expectations for commands, JSON output and module interfaces. | The guide distinguishes stable and experimental interfaces and shows how to migrate an intentional breaking change. |
-| Release evidence | A public release checklist that ties artifacts back to source. | A clean export and documented build produce a smoke-tested binary; published artifacts identify the source revision and carry checksums; both required workflows pass on that revision. |
-
 ## Later — proposals welcome
 
 - **Read-only web overview.** Explore a lightweight view for inventory, health
@@ -45,7 +37,9 @@ The initial offline workflows are listed under [Available today](#available-toda
 - [Read-only driver contract checks](MODULE_AUTHOR_GUIDE.md#check-a-read-only-driver).
 - **Extensions:** driver and module registries, explicit capabilities, and a
   [module author guide](MODULE_AUTHOR_GUIDE.md) with a working example.
-- **Publication checks:** CI, secret and identifier audit, and a clean export.
+- [Runnable module example](MODULE_AUTHOR_GUIDE.md#run-the-example).
+- [Compatibility policy](COMPATIBILITY.md).
+- [Release evidence and downloadable CI bundles](RELEASE_EVIDENCE.md).
 
 ## Contribute
 
