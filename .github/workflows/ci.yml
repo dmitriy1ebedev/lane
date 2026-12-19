@@ -56,11 +56,21 @@ jobs:
           "$base/module-demo" status > "$base/module.json"
           "$base/package/lane" status > "$base/stock.json"
           python3 -c 'import json, sys; demo, stock = [json.load(open(p)) for p in sys.argv[1:]]; assert [m["name"] for m in demo["modules"]] == ["example-module"]; assert not stock["modules"] and not demo["router_drivers"]' "$base/module.json" "$base/stock.json"
+          for target in linux/arm64 windows/amd64 darwin/arm64 darwin/amd64; do
+            os="${target%/*}"
+            arch="${target#*/}"
+            binary="lane"
+            if [ "$os" = windows ]; then binary="lane.exe"; fi
+            mkdir "$base/$os-$arch"
+            GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 go build -p 1 -trimpath -buildvcs=false -o "$base/$os-$arch/$binary" ./cmd/lane
+            printf "%s\n" "$GITHUB_SHA" > "$base/$os-$arch/SOURCE_REVISION"
+            tar -czf "$RUNNER_TEMP/lane-bundle/lane-$os-$arch.tar.gz" -C "$base/$os-$arch" "$binary" SOURCE_REVISION
+          done
           git_sha="$GITHUB_SHA"
           printf '%s\n' "$git_sha" > "$base/package/SOURCE_REVISION"
           tar -czf "$RUNNER_TEMP/lane-bundle/lane-linux.tar.gz" -C "$base/package" lane SOURCE_REVISION
           cd "$RUNNER_TEMP/lane-bundle"
-          sha256sum lane-linux.tar.gz > SHA256SUMS
+          sha256sum lane-*.tar.gz > SHA256SUMS
           sha256sum -c SHA256SUMS
       - name: Publish public release candidate
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'

@@ -53,8 +53,9 @@ outcome ships or its priority changes.
 ## Native apps
 
 Implement the native apps and run automated build and workflow checks before
-the final manual acceptance phase. Begin by checking that the shared CLI core
-builds for the desktop targets. Native apps will expose Lane workflows on
+the final manual acceptance phase. Release CI packages the shared CLI for
+Linux ARM64, Windows x64 and macOS (Intel and Apple silicon), with source
+revision and archive checksums. Native apps will expose Lane workflows on
 these platforms:
 
 - **Linux:** include a build for the Debian-based set-top box.
