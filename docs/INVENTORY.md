@@ -54,3 +54,22 @@ The apply receipt can prepare an inverse plan. Rollback needs its own approval
 and matches the exact revision returned by the original write. A timeout or
 ambiguous result requires reading and reconciling driver state; the core does
 not retry or report an unverified write as success. Receipts are process-local.
+
+## Driver observations and reservation watch
+
+Pass the explicitly selected adapter to `NewObservationRelay` if it also
+implements `EventSource`. The caller schedules `Pull`; the relay validates
+each driver page and publishes it atomically to its bounded local log. If a
+page exceeds local retention, retry with a smaller limit; a failed pull does
+not advance the upstream cursor. The relay does not own the adapter lifetime.
+
+Consumers resume with `Watch` using the previous local `Next`. Driver and
+local checkpoints are independent. If the driver reports a retention gap,
+resync with a fresh snapshot and create a new relay at a driver checkpoint.
+If only the local cursor expires, resync through the embedding application.
+
+Reservation receipts certify verified writes, while watch reports observations
+supplied by the adapter. A real adapter controls when a reservation change
+becomes observable. The synthetic workflow verifies denial, approved apply,
+separately approved rollback and resumed watch without a router connection:
+`go test ./inventory -run TestReservationAndDriverObservationWatch`.

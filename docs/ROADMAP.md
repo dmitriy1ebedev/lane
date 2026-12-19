@@ -28,7 +28,7 @@ The workflows under Available today are implemented and demonstrable with synthe
 - [Runnable module example](MODULE_AUTHOR_GUIDE.md#run-the-example).
 - [Operator approval gate](TRANSACTIONS.md#operator-approval) for prepared plans and authenticated sessions.
 - [Revision-guarded DHCP reservation and rollback plans](INVENTORY.md#dhcp-reservation-plans) for opt-in drivers.
-- [Bounded device event publication and resumable watch](INVENTORY.md#resumable-device-events) from an explicit source.
+- [Driver observation relay and resumable watch](INVENTORY.md#driver-observations-and-reservation-watch), verified together with the reservation and rollback workflow.
 - [Compatibility policy](COMPATIBILITY.md).
 - [Release evidence and downloadable CI bundles](RELEASE_EVIDENCE.md).
 
@@ -41,12 +41,10 @@ with synthetic inputs and a clean public export.
 1. **Operator sessions and approval.** Integrate the gate with an authenticated
    session store and a real device approval provider, then verify the protected
    workflow end to end.
-2. **Device management and operator events.** Connect driver observations to
-   the event publisher and verify the combined reservation and watch workflow.
-3. **Guest access end to end.** Wire the current zone and quota decisions into
+2. **Guest access end to end.** Wire the current zone and quota decisions into
    guest proxy and PAC workflows. Verify destination isolation and quota
    accounting together, including denied requests and concurrent use.
-4. **Install, rollback and service integration.** Exercise install and rollback
+3. **Install, rollback and service integration.** Exercise install and rollback
    with the existing release metadata in an isolated root. Demonstrate service
    links and health reporting with a caller-configured Home Assistant fixture.
 
