@@ -36,3 +36,17 @@ overlays. Real overlays provide durable stores and a destination classifier.
 unavailable item. An authorization denial is a normal `decision` with exit code
 0; only invalid input or a source error is an error. Neither command mutates
 network state.
+
+## Proxy admission and PAC
+
+`ProxyPAC` points clients to one explicit proxy address without a direct
+route fallback. PAC config is optional client configuration, not enforcement.
+The embedding proxy supplies the authenticated guest, day bucket, resolved
+address, policy classifier and byte-limited connector to `ForwardTransfer`.
+The same normalized address goes to both the classifier and the connector.
+The connector must not re-resolve or follow redirects.
+
+`AdmitTransfer` atomically charges the requested byte budget before dispatch.
+An unavailable atomic store or denied request stops dispatch; a failed transfer
+keeps its charge. Use a connector that enforces the admitted budget. Legacy
+`Authorize` remains read-only and is not sufficient for concurrent admission.

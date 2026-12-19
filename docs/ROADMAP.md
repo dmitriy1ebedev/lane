@@ -30,6 +30,7 @@ The workflows under Available today are implemented and demonstrable with synthe
 - [Revision-guarded DHCP reservation and rollback plans](INVENTORY.md#dhcp-reservation-plans) for opt-in drivers.
 - [Driver observation relay and resumable watch](INVENTORY.md#driver-observations-and-reservation-watch), verified together with the reservation and rollback workflow.
 - [Compatibility policy](COMPATIBILITY.md).
+- [Guest proxy admission, atomic quota charging and PAC generation](GUEST.md#proxy-admission-and-pac).
 - [Isolated release install and rollback](RELEASES.md#isolated-install-and-rollback).
 - [Service links and Home Assistant health fixture](STATUS.md#service-links-and-home-assistant-fixture).
 - [Release evidence and downloadable CI bundles](RELEASE_EVIDENCE.md).
@@ -42,9 +43,9 @@ with synthetic inputs and a clean public export.
 
 1. **Approval device integration.** Connect an enrolled physical device and
    verify the protected workflow through its trusted approval UI.
-2. **Guest access end to end.** Wire the current zone and quota decisions into
-   guest proxy and PAC workflows. Verify destination isolation and quota
-   accounting together, including denied requests and concurrent use.
+2. **Guest access end to end.** Connect the admission and PAC configuration to
+   an authenticated HTTP proxy with an enforced byte budget; verify the
+   client-to-proxy path in an isolated setup.
 
 ## Contribute
 

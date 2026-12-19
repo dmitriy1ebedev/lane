@@ -3,6 +3,10 @@ package guest
 import (
 	"context"
 	"errors"
+	"net/netip"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -188,5 +192,62 @@ func TestGuestSnapshotAndAccount(t *testing.T) {
 	}
 	if err := svc.Account(context.Background(), Request{Guest: "missing", Zone: ZonePublic, Bytes: 1, Day: "d2"}); err == nil {
 		t.Fatal("accounted unknown guest")
+	}
+}
+
+func TestGuestForwardTransferConcurrentQuota(t *testing.T) {
+	s, err := New(NewMemory(), NewUsageMemory(), Policy{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Add(Guest{Name: "guest-a", Enabled: true, DailyMB: 1}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	target := netip.MustParseAddrPort("192.0.2.10:443")
+	mapped := netip.MustParseAddrPort("[::ffff:192.0.2.10]:443")
+	classify := func(addr netip.AddrPort) Zone {
+		if addr == target {
+			return ZonePublic
+		}
+		return ZonePrivate
+	}
+	var calls atomic.Int32
+	connect := func(_ context.Context, addr netip.AddrPort, budget int64) error {
+		if addr != target || budget != 1<<18 {
+			t.Errorf("connector received %v, %d", addr, budget)
+		}
+		calls.Add(1)
+		return errors.New("fixture transport failure")
+	}
+	req := Request{Guest: "guest-a", Zone: ZonePublic, Day: "example-day", Bytes: 1 << 18}
+	denied, err := s.ForwardTransfer(ctx, req, netip.MustParseAddrPort("198.51.100.10:443"), classify, connect)
+	if err != nil || denied.Allowed || calls.Load() != 0 {
+		t.Fatalf("destination policy: %+v, %v", denied, err)
+	}
+
+	var group sync.WaitGroup
+	for range 16 {
+		group.Go(func() {
+			decision, err := s.ForwardTransfer(ctx, req, mapped, classify, connect)
+			if decision.Allowed != (err != nil) {
+				t.Errorf("unexpected admission and dispatch: %+v, %v", decision, err)
+			}
+		})
+	}
+	group.Wait()
+	snapshot, err := s.Snapshot()
+	if err != nil || calls.Load() != 4 || len(snapshot.Usage) != 1 || snapshot.Usage[0].Bytes != 1<<20 {
+		t.Fatalf("dispatch and charged usage: %d, %+v, %v", calls.Load(), snapshot.Usage, err)
+	}
+}
+
+func TestProxyPACUsesExplicitAddressWithoutFallback(t *testing.T) {
+	pac, err := ProxyPAC(netip.MustParseAddrPort("192.0.2.10:8080"))
+	if err != nil || !strings.Contains(pac, "PROXY 192.0.2.10:8080") || strings.Contains(pac, "DIRECT") {
+		t.Fatalf("PAC = %q, %v", pac, err)
+	}
+	if _, err := ProxyPAC(netip.AddrPort{}); err == nil {
+		t.Fatal("proxy configuration required")
 	}
 }

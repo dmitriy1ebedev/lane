@@ -10,8 +10,10 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net/netip"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -306,16 +308,22 @@ func (s *Service) find(name string) (Guest, error) {
 
 // Add registers one guest.
 func (s *Service) Add(g Guest) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.guests.Upsert(g)
 }
 
 // Remove deletes one guest.
 func (s *Service) Remove(name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	return s.guests.Remove(name)
 }
 
 // SetEnabled flips one guest's explicit switch.
 func (s *Service) SetEnabled(name string, enabled bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	g, err := s.find(name)
 	if err != nil {
 		return err
@@ -348,15 +356,9 @@ func (s *Service) Authorize(ctx context.Context, req Request) (Decision, error) 
 	if err := ctx.Err(); err != nil {
 		return Decision{}, err
 	}
-	g, err := s.find(req.Guest)
-	if err != nil {
-		return Decision{}, err
-	}
-	if !g.Enabled {
-		return Decision{Allowed: false, Reason: "guest: disabled"}, nil
-	}
-	if !s.policy.Allows(req.Zone) {
-		return Decision{Allowed: false, Reason: "guest: zone denied by policy"}, nil
+	g, denied, err := s.eligible(req)
+	if err != nil || denied.Reason != "" {
+		return denied, err
 	}
 	used, err := s.usage.Read(req.Guest, req.Day)
 	if err != nil {
@@ -387,4 +389,126 @@ func (s *Service) Account(ctx context.Context, req Request) error {
 		return err
 	}
 	return s.usage.Add(req.Guest, req.Day, req.Bytes)
+}
+
+// QuotaStore atomically checks and charges a bucket. A false result leaves
+// usage unchanged. Implementations must serialize with ordinary Add calls.
+type QuotaStore interface {
+	ChargeWithinLimit(guest, day string, bytes, limit int64) (bool, error)
+}
+
+func (u *UsageMemory) ChargeWithinLimit(guest, day string, bytes, limit int64) (bool, error) {
+	if err := (Usage{Guest: guest, Day: day, Bytes: bytes}).Validate(); err != nil {
+		return false, err
+	}
+	if limit <= 0 {
+		return false, errors.New("guest: invalid quota")
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	key := usageKey{guest: guest, day: day}
+	used := u.items[key]
+	if used > limit || bytes > limit-used {
+		return false, nil
+	}
+	if u.items == nil {
+		u.items = map[usageKey]int64{}
+	}
+	u.items[key] = used + bytes
+	return true, nil
+}
+
+// AdmitTransfer charges a positive byte budget before a transport starts. The
+// transport must enforce that budget and use the exact classified destination.
+// The budget stays charged after admission, including on transport failure.
+func (s *Service) AdmitTransfer(ctx context.Context, req Request) (Decision, error) {
+	if ctx == nil || req.Bytes <= 0 {
+		return Decision{}, errors.New("guest: context and positive byte budget required")
+	}
+	if err := req.Validate(); err != nil {
+		return Decision{}, err
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if err := ctx.Err(); err != nil {
+		return Decision{}, err
+	}
+	g, denied, err := s.eligible(req)
+	if err != nil || denied.Reason != "" {
+		return denied, err
+	}
+	store, ok := s.usage.(QuotaStore)
+	if !ok {
+		return Decision{}, errors.New("guest: atomic quota store unavailable")
+	}
+	charged, err := store.ChargeWithinLimit(req.Guest, req.Day, req.Bytes, g.DailyMB<<20)
+	if err != nil {
+		return Decision{}, err
+	}
+	if !charged {
+		return Decision{Reason: "guest: daily limit exceeded"}, nil
+	}
+	return Decision{Allowed: true, Reason: "guest: access allowed"}, nil
+}
+
+func (s *Service) eligible(req Request) (Guest, Decision, error) {
+	g, err := s.find(req.Guest)
+	if err != nil {
+		return Guest{}, Decision{}, err
+	}
+	if err := g.Validate(); err != nil {
+		return Guest{}, Decision{}, err
+	}
+	if !g.Enabled {
+		return Guest{}, Decision{Reason: "guest: disabled"}, nil
+	}
+	if !s.policy.Allows(req.Zone) {
+		return Guest{}, Decision{Reason: "guest: zone denied by policy"}, nil
+	}
+	return g, Decision{}, nil
+}
+
+// DestinationPolicy classifies the exact address a trusted transport will use.
+// It must return ZoneUnknown for addresses the embedding policy cannot classify.
+type DestinationPolicy func(netip.AddrPort) Zone
+
+// TransferConnector dispatches only to the supplied address and must enforce
+// the admitted total byte budget. It must not re-resolve or follow redirects.
+type TransferConnector func(context.Context, netip.AddrPort, int64) error
+
+// ForwardTransfer is the admission path for an embedding guest proxy. The
+// caller supplies an authenticated guest and a resolved destination; the same
+// normalized address is classified and sent to the connector.
+func (s *Service) ForwardTransfer(ctx context.Context, req Request, target netip.AddrPort,
+	classify DestinationPolicy, connect TransferConnector,
+) (Decision, error) {
+	if !target.IsValid() || target.Port() == 0 || target.Addr().Zone() != "" || classify == nil || connect == nil {
+		return Decision{}, errors.New("guest: destination and transfer transport required")
+	}
+	if ctx == nil {
+		return Decision{}, errors.New("guest: context required")
+	}
+	if err := ctx.Err(); err != nil {
+		return Decision{}, err
+	}
+	target = netip.AddrPortFrom(target.Addr().Unmap(), target.Port())
+	req.Zone = classify(target)
+	decision, err := s.AdmitTransfer(ctx, req)
+	if err != nil || !decision.Allowed {
+		return decision, err
+	}
+	if err := ctx.Err(); err != nil {
+		return decision, err
+	}
+	return decision, connect(ctx, target, req.Bytes)
+}
+
+// ProxyPAC routes every request to the explicitly configured guest proxy.
+// It emits no DIRECT fallback. The proxy must enforce policy server-side;
+// PAC is a client configuration convenience, not an isolation boundary.
+func ProxyPAC(proxy netip.AddrPort) (string, error) {
+	if !proxy.IsValid() || proxy.Port() == 0 || proxy.Addr().Zone() != "" || proxy.Addr().IsUnspecified() {
+		return "", errors.New("guest: valid proxy address required")
+	}
+	return "function FindProxyForURL(url, host) { return " + strconv.Quote("PROXY "+proxy.String()) + "; }\n", nil
 }
