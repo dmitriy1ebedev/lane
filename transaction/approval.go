@@ -367,3 +367,41 @@ func NewDeviceApprovalHandler(authenticate func(*http.Request) bool, device Appr
 		}
 	}), nil
 }
+
+// ApprovalPrompt presents the complete operation to a local operator and
+// returns true only after an explicit affirmative action. Implementations
+// must honor cancellation and render request fields as inert text.
+type ApprovalPrompt func(context.Context, ApprovalRequest) (bool, error)
+
+// NewPromptApprovalDevice binds a local trusted prompt to a device-held key.
+// Use it behind NewDeviceApprovalHandler, which authenticates Lane and
+// validates the challenge before it reaches the prompt.
+func NewPromptApprovalDevice(key ed25519.PrivateKey, prompt ApprovalPrompt) (ApprovalDevice, error) {
+	if len(key) != ed25519.PrivateKeySize || prompt == nil {
+		return nil, errors.New("approval device requires a signing key and a local prompt")
+	}
+	return &promptApprovalDevice{key: append(ed25519.PrivateKey(nil), key...), prompt: prompt}, nil
+}
+
+type promptApprovalDevice struct {
+	key    ed25519.PrivateKey
+	prompt ApprovalPrompt
+}
+
+func (d *promptApprovalDevice) RequestSignature(ctx context.Context, challenge DeviceApprovalChallenge) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	payload, err := challenge.SigningBytes()
+	if err != nil {
+		return nil, err
+	}
+	approved, err := d.prompt(ctx, challenge.Request)
+	if err != nil || !approved {
+		return nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return ed25519.Sign(d.key, payload), nil
+}

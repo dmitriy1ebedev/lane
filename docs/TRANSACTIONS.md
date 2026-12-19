@@ -72,7 +72,11 @@ caller context and plan deadline bound the request. The loopback TLS test
 verifies the wire contract; physical-device UI acceptance is separate.
 
 On the device, `NewDeviceApprovalHandler` validates the request and its
-deadline before invoking the local prompt/signing adapter. Mount the handler
+deadline before invoking the local prompt/signing adapter.
+`NewPromptApprovalDevice` binds the locally held signing key to an explicit
+operator decision. It does not sign on refusal, prompt failure or cancellation.
+The prompt implementation renders the complete request as inert text and must
+require an affirmative action. Mount the handler
 on a TLS listener and supply an authenticator for the calling Lane instance.
 The full TLS round-trip test covers a signed operation, operator refusal, and
 a rejected caller that never reaches the prompt.

@@ -128,12 +128,6 @@ func TestHTTPSApprovalDevice(t *testing.T) {
 	}
 }
 
-type fixtureApprovalDevice func(context.Context, DeviceApprovalChallenge) ([]byte, error)
-
-func (f fixtureApprovalDevice) RequestSignature(ctx context.Context, c DeviceApprovalChallenge) ([]byte, error) {
-	return f(ctx, c)
-}
-
 func TestProtectedOperationThroughHTTPSDeviceHandler(t *testing.T) {
 	key, secret, err := ed25519.GenerateKey(nil)
 	if err != nil {
@@ -152,17 +146,13 @@ func TestProtectedOperationThroughHTTPSDeviceHandler(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			prompts := make(chan ApprovalRequest, 1)
-			device := fixtureApprovalDevice(func(_ context.Context, c DeviceApprovalChallenge) ([]byte, error) {
-				prompts <- c.Request
-				if !tc.sign {
-					return nil, nil
-				}
-				payload, err := c.SigningBytes()
-				if err != nil {
-					return nil, err
-				}
-				return ed25519.Sign(secret, payload), nil
+			device, err := NewPromptApprovalDevice(secret, func(_ context.Context, request ApprovalRequest) (bool, error) {
+				prompts <- request
+				return tc.sign, nil
 			})
+			if err != nil {
+				t.Fatal(err)
+			}
 			handler, err := NewDeviceApprovalHandler(func(*http.Request) bool { return tc.trusted }, device)
 			if err != nil {
 				t.Fatal(err)
@@ -198,5 +188,25 @@ func TestProtectedOperationThroughHTTPSDeviceHandler(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestPromptApprovalDeviceDoesNotSignAfterCancellation(t *testing.T) {
+	_, key, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	device, err := NewPromptApprovalDevice(key, func(context.Context, ApprovalRequest) (bool, error) {
+		cancel()
+		return true, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	signature, err := device.RequestSignature(ctx, DeviceApprovalChallenge{})
+	if !errors.Is(err, context.Canceled) || len(signature) != 0 {
+		t.Fatalf("signature length = %d, error = %v", len(signature), err)
 	}
 }
