@@ -30,6 +30,8 @@ The workflows under Available today are implemented and demonstrable with synthe
 - [Revision-guarded DHCP reservation and rollback plans](INVENTORY.md#dhcp-reservation-plans) for opt-in drivers.
 - [Driver observation relay and resumable watch](INVENTORY.md#driver-observations-and-reservation-watch), verified together with the reservation and rollback workflow.
 - [Compatibility policy](COMPATIBILITY.md).
+- [Isolated release install and rollback](RELEASES.md#isolated-install-and-rollback).
+- [Service links and Home Assistant health fixture](STATUS.md#service-links-and-home-assistant-fixture).
 - [Release evidence and downloadable CI bundles](RELEASE_EVIDENCE.md).
 
 ## Remaining public-core work
@@ -43,9 +45,6 @@ with synthetic inputs and a clean public export.
 2. **Guest access end to end.** Wire the current zone and quota decisions into
    guest proxy and PAC workflows. Verify destination isolation and quota
    accounting together, including denied requests and concurrent use.
-3. **Install, rollback and service integration.** Exercise install and rollback
-   with the existing release metadata in an isolated root. Demonstrate service
-   links and health reporting with a caller-configured Home Assistant fixture.
 
 ## Contribute
 

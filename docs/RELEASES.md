@@ -1,7 +1,6 @@
 # Release metadata and rollback assessment
 
-`releases/` is a read-only contract layer. It does not install, activate or
-delete anything. A caller supplies:
+The assessment API in `releases/` is read-only. A caller supplies:
 
 - `Metadata`: a generation ID, version, SHA-256 artifact digest, transaction
   identity and expected SHA-256 rollback snapshot digest.
@@ -25,3 +24,17 @@ never treated as ready.
 The core has no release paths, service names, signed URLs or site policies.
 Concrete installers and overlays decide where artifacts live and how a rollback
 is performed; they must supply their own evidence.
+
+## Isolated install and rollback
+
+Open an existing dedicated directory with `OpenIsolatedStore` and use one
+store owner per directory. Seed a verified baseline, then pass candidate
+bytes, independently observed metadata and an armed ticket to `Install`.
+Installation checks the actual baseline and both artifact digests. The
+active generation and its rollback data replace one state file together.
+
+`Active` reads and verifies the stored artifact. Reopen the store to inspect
+the same state after a process restart. `Rollback` requires the exact active
+transaction and an unexpired ticket; success consumes that ticket. Artifacts
+are limited to 16 MiB each. The directory must be trusted and dedicated to
+this workflow. This store does not launch binaries or manage services.

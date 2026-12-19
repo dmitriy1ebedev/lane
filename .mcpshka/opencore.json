@@ -68,6 +68,7 @@
     "routerbaseline/routerbaseline_test.go",
     "releasegc/releasegc.go",
     "releasegc/releasegc_test.go",
+    "releases/isolated.go",
     "releases/releases.go",
     "releases/releases_test.go",
     "transaction/approval.go",

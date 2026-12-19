@@ -1,6 +1,5 @@
-// Package releases describes release metadata and rollback readiness without
-// installing anything. Callers supply artifact digests, observations and a
-// transaction rollback ticket; the core only evaluates them and fails closed.
+// Package releases evaluates release metadata and rollback readiness and
+// provides an opt-in artifact store scoped to an isolated directory.
 package releases
 
 import (

@@ -1,6 +1,7 @@
 package releases
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
@@ -143,5 +144,68 @@ func TestAssessCleanupProtectsGenerations(t *testing.T) {
 	failed := AssessCleanup([]string{"r1"}, releasegc.Report{OK: false, Entries: report.Entries})
 	if failed.Ready || len(failed.Unavailable) == 0 {
 		t.Fatalf("failed report = %+v", failed)
+	}
+}
+
+func TestIsolatedInstallAndRollback(t *testing.T) {
+	ctx := context.Background()
+	now := time.Unix(60, 0)
+	dir := t.TempDir()
+	store, err := OpenIsolatedStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+
+	baseline := Metadata{ID: "r1", Version: "1", Digest: digest("baseline"), TransactionID: "seed", RollbackDigest: digest("empty")}
+	candidate := Metadata{ID: "r2", Version: "2", Digest: digest("candidate"), TransactionID: "upgrade", RollbackDigest: baseline.Digest, Previous: baseline.ID}
+	observation := Observed{Generation: candidate.ID, Digest: candidate.Digest, At: now}
+	armed := ticket(candidate.TransactionID, baseline.Digest, now)
+	assertActive := func(want Metadata, artifact string) {
+		t.Helper()
+		got, data, err := store.Active()
+		if err != nil || got != want || string(data) != artifact {
+			t.Fatalf("active = %+v, %q, %v", got, data, err)
+		}
+	}
+	if err := store.Seed(ctx, baseline, []byte("baseline")); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Install(ctx, candidate, []byte("wrong"), observation, armed, now); err == nil {
+		t.Fatal("wrong artifact accepted")
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if err := store.Install(canceled, candidate, []byte("candidate"), observation, armed, now); err == nil {
+		t.Fatal("canceled installation accepted")
+	}
+	assertActive(baseline, "baseline")
+	if err := store.Install(ctx, candidate, []byte("candidate"), observation, armed, now); err != nil {
+		t.Fatal(err)
+	}
+	assertActive(candidate, "candidate")
+
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := OpenIsolatedStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store = reopened
+	assertActive(candidate, "candidate")
+	if err := store.Rollback(ctx, "another-transaction", now); err == nil {
+		t.Fatal("unrelated rollback accepted")
+	}
+	if err := store.Rollback(ctx, "upgrade", armed.Deadline); err == nil {
+		t.Fatal("expired rollback accepted")
+	}
+	assertActive(candidate, "candidate")
+	if err := store.Rollback(ctx, "upgrade", now); err != nil {
+		t.Fatal(err)
+	}
+	assertActive(baseline, "baseline")
+	if err := store.Rollback(ctx, "upgrade", now); err == nil {
+		t.Fatal("rollback was reusable")
 	}
 }

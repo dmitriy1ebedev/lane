@@ -116,3 +116,12 @@ files or trigger probes or changes. To refresh the data, construct a new handler
 - `GET /api/v1/diagnostics` returns the same JSON report as `lane diagnose`.
 
 These routes also support HEAD. Responses are marked no-store.
+
+### Service links and Home Assistant fixture
+
+The overview links HTTP health observations to explicitly supplied absolute
+HTTP(S) targets without credentials, queries or fragments. Other targets
+remain plain text. The overview renders saved observations without probing.
+To reproduce the Home Assistant fixture, run
+`go test ./core -run TestOverviewHomeAssistantFixture`. It uses a local
+synthetic endpoint and an explicitly supplied probe.

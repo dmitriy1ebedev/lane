@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"html/template"
 	"io"
+	"net/url"
 
+	"github.com/dmitriy1ebedev/lane/health"
 	"github.com/dmitriy1ebedev/lane/incidents"
 )
 
@@ -17,7 +19,7 @@ var overviewPage = template.Must(template.New("overview").Parse(`<!doctype html>
 <ul>{{range .Snapshot.Inventory.Devices}}<li>{{.ID}} — {{.Name}} ({{if .Enabled}}enabled{{else}}disabled{{end}})</li>
 {{else}}<li>{{if .DevicesMissing}}Device observations unavailable{{else}}No observed devices{{end}}</li>{{end}}</ul>
 <h2>Service health</h2>
-<ul>{{range .Health}}<li>{{.ID}} — {{.State}}</li>
+<ul>{{range .Health}}<li>{{if .Link}}<a href="{{.Link}}" rel="noreferrer">{{.ID}}</a>{{else}}{{.ID}}{{end}} — {{.State}}</li>
 {{else}}<li>{{if .HealthMissing}}Service observations unavailable{{else}}No observed services{{end}}</li>{{end}}</ul>
 <h2>Incidents</h2>
 <ul>{{range .Incidents}}<li>{{.Kind}} — {{.Start.Format "2006-01-02T15:04:05Z07:00"}}; {{if .Recovered}}recovered {{.Recovered.Format "2006-01-02T15:04:05Z07:00"}}{{else}}recovery unknown{{end}}</li>
@@ -52,7 +54,7 @@ func runOverview(ctx context.Context, args []string, stdout, stderr io.Writer) i
 }
 
 func renderOverview(out io.Writer, snapshot *savedSnapshot, timeline []incidents.TimelineEntry) error {
-	type outcome struct{ ID, State string }
+	type outcome struct{ ID, State, Link string }
 	view := struct {
 		Snapshot                      *savedSnapshot
 		Health                        []outcome
@@ -65,10 +67,22 @@ func renderOverview(out io.Writer, snapshot *savedSnapshot, timeline []incidents
 		HealthMissing:  snapshot.Health.Reports == nil,
 	}
 	for _, report := range snapshot.Health.Reports {
-		view.Health = append(view.Health, outcome{report.Endpoint.ID, savedHealthState(report)})
+		view.Health = append(view.Health, outcome{ID: report.Endpoint.ID, State: savedHealthState(report), Link: serviceLink(report.Endpoint)})
 	}
 	for _, group := range [][]string{snapshot.Unavailable, snapshot.Inventory.Unavailable, snapshot.Health.Unavailable, snapshot.Host.Unavailable} {
 		view.Unavailable = append(view.Unavailable, group...)
 	}
 	return overviewPage.Execute(out, view)
+}
+
+func serviceLink(endpoint health.Endpoint) string {
+	if endpoint.Kind != health.KindHTTP {
+		return ""
+	}
+	u, err := url.Parse(endpoint.Target)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" ||
+		u.User != nil || u.ForceQuery || u.RawQuery != "" || u.Fragment != "" {
+		return ""
+	}
+	return u.String()
 }
