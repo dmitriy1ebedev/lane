@@ -21,6 +21,9 @@ var overviewPage = template.Must(template.New("overview").Parse(`<!doctype html>
 <h2>Service health</h2>
 <ul>{{range .Health}}<li>{{if .Link}}<a href="{{.Link}}" rel="noreferrer">{{.ID}}</a>{{else}}{{.ID}}{{end}} — {{.State}}</li>
 {{else}}<li>{{if .HealthMissing}}Service observations unavailable{{else}}No observed services{{end}}</li>{{end}}</ul>
+{{with .Snapshot.Mesh}}<h2>Mesh nodes</h2>
+<ul>{{range .Nodes}}<li>{{.ID}} — {{.State}} / {{.Path}}{{if .Stale}} (stale){{end}}; observed {{.ObservedAt.Format "2006-01-02T15:04:05Z07:00"}}{{with .LastError}}; {{.}}{{end}}</li>
+{{else}}<li>No observed mesh nodes</li>{{end}}</ul>{{end}}
 <h2>Incidents</h2>
 <ul>{{range .Incidents}}<li>{{.Kind}} — {{.Start.Format "2006-01-02T15:04:05Z07:00"}}; {{if .Recovered}}recovered {{.Recovered.Format "2006-01-02T15:04:05Z07:00"}}{{else}}recovery unknown{{end}}</li>
 {{else}}<li>No recorded incidents in supplied observations</li>{{end}}</ul>

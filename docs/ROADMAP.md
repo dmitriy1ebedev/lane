@@ -71,10 +71,9 @@ provider, internet gateway, default route or automatic LAN export.
 
 ### Delivery order
 
-1. **Read-only node inventory and diagnostics.** Define a transport adapter and
-   a fake implementation. Compose mesh status into the existing overview and
-   saved diagnostics: node identity, freshness, path, and last error. Verify
-   direct, relayed, offline and unknown observations with a three-node fixture.
+1. **Read-only node inventory and diagnostics (implemented).** An explicit
+   observation adapter feeds saved diagnostics and the overview. A three-node
+   fixture covers direct, relayed, offline and stale observations.
 2. **Enrollment and explicit service access.** Add expiring enrollment and
    revocation, scoped node groups and deny-by-default service rules. Reuse
    Lane approvals and plan/diff for policy changes. Verify allowed access,

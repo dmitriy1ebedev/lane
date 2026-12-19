@@ -125,3 +125,11 @@ remain plain text. The overview renders saved observations without probing.
 To reproduce the Home Assistant fixture, run
 `go test ./core -run TestOverviewHomeAssistantFixture`. It uses a local
 synthetic endpoint and an explicitly supplied probe.
+
+## Mesh observations
+
+Use `Service.WithMesh` with an explicit read-only source, clock and maximum
+observation age. Mesh is optional in saved snapshots. Each row has an ID,
+reachability, path, observation time and an optional public-safe error. Stale
+rows display unknown reachability and path; saved views preserve freshness as
+computed at capture time. No configured mesh source means no mesh section.

@@ -188,3 +188,40 @@ func TestMergeUnavailableIsSortedAndUnique(t *testing.T) {
 		}
 	}
 }
+
+type fixtureMesh []MeshNode
+
+func (f fixtureMesh) ObserveMesh(context.Context) ([]MeshNode, error) { return f, nil }
+
+func TestMeshObservationFreshness(t *testing.T) {
+	now := time.Unix(1000, 0).UTC()
+	source := fixtureMesh{
+		{ID: "c", State: "offline", Path: "unknown", ObservedAt: now, LastError: "fixture offline"},
+		{ID: "b", State: "online", Path: "relayed", ObservedAt: now},
+		{ID: "a", State: "online", Path: "direct", ObservedAt: now},
+	}
+	service := &Service{}
+	configured, err := service.WithMesh(source, func() time.Time { return now }, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := configured.meshSnapshot(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if nodes := view.Nodes; len(nodes) != 3 || nodes[0].Path != "direct" || nodes[1].Path != "relayed" || nodes[2].State != "offline" {
+		t.Fatalf("mesh: %+v", nodes)
+	}
+	now = now.Add(2 * time.Minute)
+	view, err = configured.meshSnapshot(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := view.Nodes[0]; !n.Stale || n.State != "unknown" || n.Path != "unknown" || source[2].Path != "direct" {
+		t.Fatalf("stale: %+v", n)
+	}
+	source[1].ID = source[0].ID
+	if _, err := configured.meshSnapshot(context.Background()); err == nil {
+		t.Fatal("duplicate observation accepted")
+	}
+}

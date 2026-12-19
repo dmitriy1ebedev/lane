@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/dmitriy1ebedev/lane/health"
 	"github.com/dmitriy1ebedev/lane/hostload"
@@ -34,6 +35,7 @@ type HostSource interface {
 // Snapshot is the read-only result of one status pass. ActualMutation is always
 // false; status never changes a router, a service or the host.
 type Snapshot struct {
+	Mesh           *MeshSnapshot      `json:"mesh,omitempty"`
 	Version        string             `json:"version"`
 	Inventory      inventory.Snapshot `json:"inventory"`
 	Health         health.ReportSet   `json:"health"`
@@ -48,6 +50,9 @@ type Service struct {
 	inventory *inventory.Service
 	health    *health.Checker
 	host      HostSource
+	mesh      MeshSource
+	now       func() time.Time
+	maxAge    time.Duration
 }
 
 // New requires a version and both source services. A nil host source is allowed
@@ -87,7 +92,12 @@ func (s *Service) Snapshot(ctx context.Context, cfg *router.Config) (Snapshot, e
 			return Snapshot{}, fmt.Errorf("status: host: %w", err)
 		}
 	}
+	mesh, err := s.meshSnapshot(ctx)
+	if err != nil {
+		return Snapshot{}, err
+	}
 	return Snapshot{
+		Mesh:           mesh,
 		Version:        s.version,
 		Inventory:      inv,
 		Health:         hl,
@@ -115,4 +125,74 @@ func mergeUnavailable(groups ...[]string) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// MeshSource reports observations from one explicitly configured transport.
+type MeshSource interface {
+	ObserveMesh(context.Context) ([]MeshNode, error)
+}
+
+// MeshNode keeps reachability independent of the observed connection path.
+// LastError is a public-safe diagnostic supplied by the adapter.
+type MeshNode struct {
+	ID         string    `json:"id"`
+	State      string    `json:"state"`
+	Path       string    `json:"path"`
+	ObservedAt time.Time `json:"observed_at"`
+	LastError  string    `json:"last_error,omitempty"`
+	Stale      bool      `json:"stale"`
+}
+
+type MeshSnapshot struct {
+	Nodes []MeshNode `json:"nodes"`
+}
+
+// WithMesh returns a copy with an explicit source, clock and freshness limit.
+func (s *Service) WithMesh(source MeshSource, now func() time.Time, maxAge time.Duration) (*Service, error) {
+	if source == nil || now == nil || maxAge <= 0 {
+		return nil, errors.New("status: mesh requires source, clock and positive freshness limit")
+	}
+	configured := *s
+	configured.mesh, configured.now, configured.maxAge = source, now, maxAge
+	return &configured, nil
+}
+
+func (s *Service) meshSnapshot(ctx context.Context) (*MeshSnapshot, error) {
+	if s.mesh == nil {
+		return nil, nil
+	}
+	nodes, err := s.mesh.ObserveMesh(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("status: mesh: %w", err)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	now := s.now()
+	result := &MeshSnapshot{Nodes: append([]MeshNode{}, nodes...)}
+	seen := make(map[string]bool, len(nodes))
+	for i := range result.Nodes {
+		node := &result.Nodes[i]
+		switch node.State {
+		case "online", "offline", "unknown":
+		default:
+			return nil, errors.New("status: invalid mesh node state")
+		}
+		switch node.Path {
+		case "direct", "relayed", "unknown":
+		default:
+			return nil, errors.New("status: invalid mesh node path")
+		}
+		if strings.TrimSpace(node.ID) == "" || seen[node.ID] || node.ObservedAt.IsZero() || node.ObservedAt.After(now) {
+			return nil, errors.New("status: invalid or duplicate mesh observation")
+		}
+		seen[node.ID] = true
+		node.ObservedAt = node.ObservedAt.UTC()
+		node.Stale = now.Sub(node.ObservedAt) > s.maxAge
+		if node.Stale {
+			node.State, node.Path = "unknown", "unknown"
+		}
+	}
+	sort.Slice(result.Nodes, func(i, j int) bool { return result.Nodes[i].ID < result.Nodes[j].ID })
+	return result, nil
 }

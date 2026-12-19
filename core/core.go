@@ -521,11 +521,15 @@ func savedDiagnostics(saved *savedSnapshot) map[string]any {
 		counts[savedHealthState(report)]++
 	}
 	slices.Sort(unavailable)
-	return map[string]any{
+	result := map[string]any{
 		"ok": true, "version": saved.Version, "devices": devices,
 		"health": counts, "unavailable": slices.Compact(unavailable),
 		"actual_mutation": false,
 	}
+	if saved.Mesh != nil {
+		result["mesh"] = saved.Mesh
+	}
+	return result
 }
 
 type snapshotChange struct {
