@@ -33,3 +33,14 @@ the new state and disarms the ticket. The recovery path deliberately leaves a
 mixed state, reconciles it to `RESTORE_OLD`, and checks that the old state was
 restored. The journal and deadline exist only in the simulation. The example
 does not demonstrate independent live rollback or durable host recovery.
+
+## Operator approval
+
+Use `transaction.WithApproval` at a protected operation's entry point. Supply
+an operator session from the authenticated session store, the prepared plan,
+and the explicit action and target. The approval provider sees all of that
+context. An absent provider, refusal, cancellation or expiry stops the
+operation before execution. The session and plan deadlines are checked again
+after approval. The callback remains responsible for durable transaction
+execution, idempotency and recovery. The core does not authenticate operators
+or supply a device approval provider.

@@ -25,3 +25,12 @@ Tests register an `example-driver` adapter that implements only the read path
 used by inventory. Mutation calls on that adapter return explicit errors; they
 are never treated as success. This keeps the test independent from any real
 router, firmware or private overlay.
+
+## Resumable device events
+
+An explicitly selected `inventory.EventSource` returns an ordered page after
+a stream-specific sequence cursor. `ReadEventPage` rejects oversized, invalid
+and out-of-order pages without returning a checkpoint. Persist `Next` only
+after processing the entire page, then reuse it with the same stream. A
+valid empty page keeps the cursor. The source owns storage, publication,
+retention and detection of obsolete cursors; the core opens no subscription.

@@ -26,6 +26,8 @@ The workflows under Available today are implemented and demonstrable with synthe
 - **Extensions:** driver and module registries, explicit capabilities, and a
   [module author guide](MODULE_AUTHOR_GUIDE.md) with a working example.
 - [Runnable module example](MODULE_AUTHOR_GUIDE.md#run-the-example).
+- [Operator approval gate](TRANSACTIONS.md#operator-approval) for prepared plans and authenticated sessions.
+- [Resumable device event pages](INVENTORY.md#resumable-device-events) from an explicit source.
 - [Compatibility policy](COMPATIBILITY.md).
 - [Release evidence and downloadable CI bundles](RELEASE_EVIDENCE.md).
 
@@ -35,14 +37,13 @@ These are the gaps between the toolkit above and the complete Lane workflows.
 Finish these before starting the final native-app phase. Verify each workflow
 with synthetic inputs and a clean public export.
 
-1. **Operator sessions and approval.** Add explicit session expiry and an
-   approval-provider interface. Require approval before protected operations;
-   test expired, denied and unavailable approvals. A real device approval
-   provider has separate integration acceptance.
+1. **Operator sessions and approval.** Integrate the gate with an authenticated
+   session store and a real device approval provider, then verify the protected
+   workflow end to end.
 2. **Device management and operator events.** Add a driver-neutral DHCP
-   reservation workflow over the existing plan and recovery primitives, and a
-   publication/watch contract for device events. Verify unsupported operations,
-   recovery and watch resumption with a fake driver.
+   reservation workflow over the existing plan and recovery primitives. Wire
+   resumable event pages to a device event publisher and verify the combined
+   workflow with a fake driver.
 3. **Guest access end to end.** Wire the current zone and quota decisions into
    guest proxy and PAC workflows. Verify destination isolation and quota
    accounting together, including denied requests and concurrent use.
