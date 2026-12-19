@@ -9,6 +9,7 @@
     ".mcpshka/opencore.json",
     "CONTRIBUTING.md",
     "README.md",
+    "README.ru.md",
     "VERSION",
     "cmd/lane/main.go",
     "core/core.go",

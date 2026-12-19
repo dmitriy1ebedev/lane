@@ -1,13 +1,44 @@
-# Lane core (public)
+<div align="center">
 
-Lane is a self-hosted network/home combiner: one place to manage router
-connections, device inventory, guest access, service health checks and release
-pipelines. This repository contains the driver-neutral core.
+# Lane
 
-Concrete drivers and site-specific overlays live in separate repositories. A
-driver must be named explicitly; the core will never assume one.
+**Self-hosted toolkit for home networks**
 
-[Public roadmap](docs/ROADMAP.md) · [Contributing](CONTRIBUTING.md)
+**English** · [Русский](README.ru.md)
+
+[![CI](https://github.com/dmitriy1ebedev/lane/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/dmitriy1ebedev/lane/actions/workflows/ci.yml)
+[![Public audit](https://github.com/dmitriy1ebedev/lane/actions/workflows/public-audit.yml/badge.svg?branch=main)](https://github.com/dmitriy1ebedev/lane/actions/workflows/public-audit.yml)
+[![Go version](https://img.shields.io/github/go-mod/go-version/dmitriy1ebedev/lane?style=flat-square)](go.mod)
+[![GitHub stars](https://img.shields.io/github/stars/dmitriy1ebedev/lane?style=flat-square)](https://github.com/dmitriy1ebedev/lane/stargazers)
+
+</div>
+
+Lane brings device inventory, service health, guest access decisions and
+operational diagnostics into one driver-neutral core. Drivers and site
+integrations are supplied explicitly. The public binary works offline for
+saved-data workflows and reports unavailable sources when no overlay is attached.
+
+[Quick start](#quick-start) · [Roadmap](docs/ROADMAP.md) · [CI bundles](docs/RELEASE_EVIDENCE.md) · [Contributing](CONTRIBUTING.md)
+
+## What you can do today
+
+- [Build and compare DNS plans](docs/DNS.md#first-run-plan-and-compare-dns-records) from local files.
+- [Diagnose and compare saved status snapshots](docs/STATUS.md) or generate a read-only HTML overview.
+- [Build incident timelines](#offline-incident-timeline) and [walk through recovery](docs/TRANSACTIONS.md#walk-through-success-and-recovery).
+- [Write a module](docs/MODULE_AUTHOR_GUIDE.md) and check a read-only driver against the public contract.
+
+## Quick start
+
+From the repository root, with the Go version specified in [go.mod](go.mod):
+
+```sh
+go build -o lane ./cmd/lane
+./lane version
+./lane status
+```
+
+Try the [DNS walkthrough](docs/DNS.md#first-run-plan-and-compare-dns-records)
+with synthetic data, or download a [CI bundle](docs/RELEASE_EVIDENCE.md).
 
 ## Layout
 
