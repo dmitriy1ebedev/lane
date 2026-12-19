@@ -97,3 +97,9 @@ Record outcomes and revision transitions without logging bearer credentials,
 keys or signatures. The automated TLS fixture runs the reservation and rollback
 with a fake driver, including replay and revocation. Record physical-device
 acceptance separately.
+
+For a terminal-based device, `NewTerminalApprovalPrompt` renders the complete
+request and accepts only an explicit `approve` line. Provide a dedicated trusted
+terminal handle per request whose close interrupts I/O, and pair the prompt
+with `NewPromptApprovalDevice`. The adapter serializes prompts and escapes
+control characters before displaying request text.

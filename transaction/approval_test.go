@@ -5,8 +5,10 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -208,5 +210,43 @@ func TestPromptApprovalDeviceDoesNotSignAfterCancellation(t *testing.T) {
 	signature, err := device.RequestSignature(ctx, DeviceApprovalChallenge{})
 	if !errors.Is(err, context.Canceled) || len(signature) != 0 {
 		t.Fatalf("signature length = %d, error = %v", len(signature), err)
+	}
+}
+
+type terminalFixture struct {
+	input  *strings.Reader
+	output strings.Builder
+}
+
+func (t *terminalFixture) Read(p []byte) (int, error)  { return t.input.Read(p) }
+func (t *terminalFixture) Write(p []byte) (int, error) { return t.output.Write(p) }
+func (t *terminalFixture) Close() error                { return nil }
+
+func TestTerminalApprovalPrompt(t *testing.T) {
+	for _, input := range []string{"approve\n", "deny\n", "approve later\n", "approve"} {
+		t.Run(input, func(t *testing.T) {
+			terminal := &terminalFixture{input: strings.NewReader(input)}
+			prompt, err := NewTerminalApprovalPrompt(func(context.Context) (io.ReadWriteCloser, error) {
+				return terminal, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			req := ApprovalRequest{Action: "reserve", Target: "example\x1b\u202e-device",
+				Plan: Plan{Before: "previous", After: "proposed"}}
+			approved, err := prompt(context.Background(), req)
+			if approved != (input == "approve\n") || (err != nil) != (input == "approve") {
+				t.Fatalf("approved = %v, error = %v", approved, err)
+			}
+			output := terminal.output.String()
+			for _, want := range []string{"reserve", "previous", "proposed", "\\u001b", "\\u{202E}"} {
+				if !strings.Contains(output, want) {
+					t.Fatalf("missing %q in display: %q", want, output)
+				}
+			}
+			if strings.ContainsAny(output, "\x1b\u202e") {
+				t.Fatalf("active control in output: %q", output)
+			}
+		})
 	}
 }

@@ -1,6 +1,7 @@
 package transaction
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/ed25519"
@@ -9,9 +10,11 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 )
@@ -404,4 +407,60 @@ func (d *promptApprovalDevice) RequestSignature(ctx context.Context, challenge D
 		return nil, err
 	}
 	return ed25519.Sign(d.key, payload), nil
+}
+
+// NewTerminalApprovalPrompt presents one operation at a time on a trusted
+// terminal. open must return a dedicated handle whose Close interrupts Read
+// and Write; never supply a shared stdin handle. Only the exact line "approve"
+// approves a request. No output is interpreted as terminal control data.
+func NewTerminalApprovalPrompt(open func(context.Context) (io.ReadWriteCloser, error)) (ApprovalPrompt, error) {
+	if open == nil {
+		return nil, errors.New("approval terminal opener required")
+	}
+	active := make(chan struct{}, 1)
+	return func(ctx context.Context, request ApprovalRequest) (bool, error) {
+		select {
+		case active <- struct{}{}:
+			defer func() { <-active }()
+		case <-ctx.Done():
+			return false, ctx.Err()
+		}
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		terminal, err := open(ctx)
+		if err != nil {
+			return false, err
+		}
+		var closeOnce sync.Once
+		closeTerminal := func() { closeOnce.Do(func() { _ = terminal.Close() }) }
+		defer closeTerminal()
+		stop := context.AfterFunc(ctx, closeTerminal)
+		defer stop()
+
+		payload, err := json.MarshalIndent(request, "", "  ")
+		if err != nil {
+			return false, err
+		}
+		// Escape non-ASCII text too, including bidi controls in request fields.
+		var display strings.Builder
+		for _, r := range string(payload) {
+			if r > 126 {
+				fmt.Fprintf(&display, "\\u{%X}", r)
+			} else {
+				display.WriteRune(r)
+			}
+		}
+		if _, err := fmt.Fprintf(terminal, "Lane protected operation:\n%s\nType approve to confirm: ", display.String()); err != nil {
+			return false, err
+		}
+		line, err := bufio.NewReaderSize(terminal, 32).ReadSlice('\n')
+		if ctx.Err() != nil {
+			return false, ctx.Err()
+		}
+		if err != nil {
+			return false, err
+		}
+		return string(line) == "approve\n" || string(line) == "approve\r\n", nil
+	}, nil
 }
