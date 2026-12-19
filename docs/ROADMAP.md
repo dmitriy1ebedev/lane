@@ -42,7 +42,8 @@ Finish these before starting the final native-app phase. Verify each workflow
 with synthetic inputs and a clean public export.
 
 1. **Approval device integration.** Both sides of the HTTPS approval protocol
-   are verified together with a synthetic prompt and guarded operation. Connect an enrolled physical device and
+   are verified together with a synthetic prompt, guarded DHCP reservation and
+   separately approved rollback across TLS. Connect an enrolled physical device and
    verify the protected workflow through its trusted approval UI.
 
 ## Contribute

@@ -76,3 +76,20 @@ deadline before invoking the local prompt/signing adapter. Mount the handler
 on a TLS listener and supply an authenticator for the calling Lane instance.
 The full TLS round-trip test covers a signed operation, operator refusal, and
 a rejected caller that never reaches the prompt.
+
+### Acceptance on an enrolled device
+
+Use an isolated driver and a documentation-range DHCP reservation. Enroll the
+device public key and configure the HTTPS endpoints to authenticate each other.
+The prompt must show the operator, action, target and before/after state.
+
+1. Refuse the reservation and verify the driver revision is unchanged.
+2. Approve a fresh request and verify the returned receipt and driver state.
+3. Sign a rollback in a separate prompt and verify the original state returns.
+4. Revoke the operator session while a prompt is pending; even a valid device
+   signature must leave the driver unchanged.
+
+Record outcomes and revision transitions without logging bearer credentials,
+keys or signatures. The automated TLS fixture runs the reservation and rollback
+with a fake driver, including replay and revocation. Record physical-device
+acceptance separately.

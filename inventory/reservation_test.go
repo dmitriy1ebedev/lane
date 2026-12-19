@@ -4,7 +4,10 @@ import (
 	"context"
 	"crypto/ed25519"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"net/netip"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -179,9 +182,9 @@ func (f exampleApprovalDevice) RequestSignature(_ context.Context, c transaction
 	return f(c)
 }
 
-func TestAuthenticatedReservationWithSignedDevice(t *testing.T) {
+func TestAuthenticatedReservationWithHTTPSDevice(t *testing.T) {
 	ctx := context.Background()
-	at := time.Unix(60, 0)
+	at := time.Now()
 	sessions, err := transaction.NewOperatorSessions(exampleAuthenticator{}, func() time.Time { return at }, time.Minute, 2)
 	if err != nil {
 		t.Fatal(err)
@@ -198,13 +201,14 @@ func TestAuthenticatedReservationWithSignedDevice(t *testing.T) {
 		t.Fatal(err)
 	}
 	var previous []byte
-	replay, revoke := false, false
+	var replay, revoke atomic.Bool
+	initialBearer := bearer
 	device := exampleApprovalDevice(func(challenge transaction.DeviceApprovalChallenge) ([]byte, error) {
-		if replay {
+		if replay.Load() {
 			return previous, nil
 		}
-		if revoke {
-			sessions.Revoke(bearer)
+		if revoke.Load() {
+			sessions.Revoke(initialBearer)
 		}
 		payload, err := challenge.SigningBytes()
 		if err != nil {
@@ -213,7 +217,17 @@ func TestAuthenticatedReservationWithSignedDevice(t *testing.T) {
 		previous = ed25519.Sign(signer, payload)
 		return previous, nil
 	})
-	provider, err := transaction.NewSignedDeviceApproval("example-operator", key, device)
+	handler, err := transaction.NewDeviceApprovalHandler(func(*http.Request) bool { return true }, device)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewTLSServer(handler)
+	defer server.Close()
+	transport, err := transaction.NewHTTPSApprovalDevice(server.URL, server.Client().Transport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, err := transaction.NewSignedDeviceApproval("example-operator", key, transport)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +242,7 @@ func TestAuthenticatedReservationWithSignedDevice(t *testing.T) {
 	if err != nil || f.writes != 1 || f.state.Address != ip {
 		t.Fatalf("approved apply: %v, writes: %d", err, f.writes)
 	}
-	replay = true
+	replay.Store(true)
 	if _, err := plan.ApplyAuthenticated(ctx, sessions, bearer, provider); !errors.Is(err, transaction.ErrApprovalDenied) {
 		t.Fatalf("signature replay: %v", err)
 	}
@@ -236,7 +250,8 @@ func TestAuthenticatedReservationWithSignedDevice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	replay, revoke = false, true
+	replay.Store(false)
+	revoke.Store(true)
 	if _, err := inverse.ApplyAuthenticated(ctx, sessions, bearer, provider); !errors.Is(err, transaction.ErrSessionExpired) || f.writes != 1 {
 		t.Fatalf("revoked while approving: %v, writes: %d", err, f.writes)
 	}
@@ -244,7 +259,7 @@ func TestAuthenticatedReservationWithSignedDevice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	revoke = false
+	revoke.Store(false)
 	if _, err := inverse.ApplyAuthenticated(ctx, sessions, bearer, provider); err != nil || f.writes != 2 || f.state.Address.IsValid() {
 		t.Fatalf("approved rollback: %v, writes: %d", err, f.writes)
 	}
