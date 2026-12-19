@@ -5,7 +5,7 @@ diagnostics into one self-hosted toolkit. The public core gives users a way to
 inspect their setup and gives module authors reusable interfaces. Drivers are
 selected explicitly.
 
-The planned public workflows below are implemented and demonstrable with synthetic fixtures.
+The workflows under Available today are implemented and demonstrable with synthetic fixtures.
 
 ## Available today
 
@@ -40,3 +40,14 @@ before implementing those changes.
 A pull request should link its issue, show how to reproduce the result with
 synthetic inputs, and pass CI and public audit. Update this roadmap when an
 outcome ships or its priority changes.
+
+## Final phase — native apps
+
+Start this phase only after all Lane functionality is complete. Native apps
+will expose the completed Lane workflows on these platforms:
+
+- **Linux:** include a tested build for the Debian-based set-top box.
+- **Windows:** Windows 10 and newer.
+- **Android TV:** install and verify on a Xiaomi TV Box as a reference device.
+- **Android mobile:** phones and tablets, separately from Android TV.
+- **macOS:** native desktop app.
