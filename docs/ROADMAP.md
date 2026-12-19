@@ -35,16 +35,7 @@ The workflows under Available today are implemented and demonstrable with synthe
 - [Service links and Home Assistant health fixture](STATUS.md#service-links-and-home-assistant-fixture).
 - [Release evidence and downloadable CI bundles](RELEASE_EVIDENCE.md).
 
-## Remaining public-core work
-
-These are the gaps between the toolkit above and the complete Lane workflows.
-Finish these before starting the final native-app phase. Verify each workflow
-with synthetic inputs and a clean public export.
-
-1. **Approval device integration.** Both sides of the HTTPS approval protocol
-   are verified together with a synthetic prompt, guarded DHCP reservation and
-   separately approved rollback across TLS. Connect an enrolled physical device and
-   verify the protected workflow through its trusted approval UI.
+- [HTTPS approval with a local terminal prompt](TRANSACTIONS.md#https-device-transport), exercised with a test driver through reservation and separate rollback.
 
 ## Contribute
 
@@ -59,13 +50,24 @@ A pull request should link its issue, show how to reproduce the result with
 synthetic inputs, and pass CI and public audit. Update this roadmap when an
 outcome ships or its priority changes.
 
-## Final phase — native apps
+## Native apps
 
-Start this phase only after all Lane functionality is complete. Native apps
-will expose the completed Lane workflows on these platforms:
+Implement the native apps and run automated build and workflow checks before
+the final manual acceptance phase. Begin by checking that the shared CLI core
+builds for the desktop targets. Native apps will expose Lane workflows on
+these platforms:
 
-- **Linux:** include a tested build for the Debian-based set-top box.
+- **Linux:** include a build for the Debian-based set-top box.
 - **Windows:** Windows 10 and newer.
-- **Android TV:** install and verify on a Xiaomi TV Box as a reference device.
+- **Android TV:** use Xiaomi TV Box as the reference device.
 - **Android mobile:** phones and tablets, separately from Android TV.
 - **macOS:** native desktop app.
+
+## Final phase — manual acceptance
+
+Run all manual acceptance after implementation and automated verification.
+
+- Verify the trusted approval interface on an enrolled physical device using
+  [the isolated reservation and rollback procedure](TRANSACTIONS.md#acceptance-on-an-enrolled-device).
+- Install and exercise the native apps on the reference Debian set-top box,
+  Windows 10+, Xiaomi TV Box, Android phone or tablet, and macOS.
